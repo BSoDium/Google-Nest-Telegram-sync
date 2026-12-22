@@ -32,6 +32,8 @@ COPY . .
 ENV PYTHONUNBUFFERED=1
 
 RUN useradd --create-home --shell /bin/bash appuser
+# Owned by appuser so the named volume mounted here is writable (dedup state).
+RUN mkdir /data && chown appuser:appuser /data
 USER appuser
 
 CMD ["python3", "main.py"]
