@@ -1,13 +1,15 @@
 import { ChevronLeft } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { FieldNote } from '@/components/FieldNote'
+import { GlassLookRow } from '@/components/GlassLookRow'
 import { GlassPill } from '@/components/GlassPill'
 import { GlassSelect } from '@/components/GlassSelect'
 import { GlassSwitch } from '@/components/GlassSwitch'
 import { SegmentedChoice } from '@/components/SegmentedChoice'
 import { getGlassEngine } from '@/components/liquid-glass/engine'
-import type { GlassReason } from '@/lib/glassChoice'
 import { chooseGlassLook, testGlassSpeed, useGlassState } from '@/lib/solidGlass'
 import { changeSettings, clearCache, fetchSettings, type Quality, type SettingChanges, type Settings } from './api.ts'
+import { PILL_BUTTON, Row } from './SettingRow.tsx'
 import { clipCount, KEEP_CHOICES, keepLabel, sizeLabel } from './format.ts'
 
 const CACHE_CHOICES_GB = [1, 2, 5, 10, 20]
@@ -20,15 +22,6 @@ const QUALITY_NOTES: Record<Quality, string> = {
   '720p': 'Loads fastest on a slow connection. About 4 MB a minute.',
 }
 
-const LOOK_NOTES: Record<GlassReason, string> = {
-  fast: 'Liquid glass runs smoothly on this device.',
-  slow: 'Liquid glass may stutter on this device.',
-  transparency: 'This device is set to reduce transparency.',
-  untested: 'Not tested on this device yet.',
-}
-
-const BUTTON = 'h-9 shrink-0 rounded-full bg-foreground/8 px-4 text-sm font-semibold hover:bg-foreground/12 disabled:opacity-50'
-
 /** Adds the current value to the choices when it is not one of them, as it can also be set on the server. */
 const withCurrent = (choices: number[], current: number) => [...new Set([...choices, current])].sort((a, b) => a - b)
 
@@ -38,19 +31,6 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="px-4 pb-2 font-semibold">{title}</h2>
       <div className="divide-y divide-line rounded-2xl bg-surface px-4">{children}</div>
     </section>
-  )
-}
-
-function Row({ title, description, control, children }: { title: string; description?: ReactNode; control?: ReactNode; children?: ReactNode }) {
-  return (
-    <div className="py-3.5">
-      <div className="flex min-h-8 items-center justify-between gap-4">
-        <p className="font-medium">{title}</p>
-        {control}
-      </div>
-      {description && <p className="mt-1 text-sm text-foreground/70">{description}</p>}
-      {children}
-    </div>
   )
 }
 
@@ -65,7 +45,7 @@ function ConfirmDeletion({ deletes, keepDays, onCancel, onConfirm }: { deletes: 
         {deletes === 1 ? 'It is' : 'They are'} older than {keepLabel(keepDays)}. {deletes === 1 ? 'It' : 'They'} will be deleted from Telegram too, and can't be brought back.
       </p>
       <div className="mt-6 flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className={`${BUTTON} h-10`}>Keep {deletes === 1 ? 'it' : 'them'}</button>
+        <button type="button" onClick={onCancel} className={`${PILL_BUTTON} h-10`}>Keep {deletes === 1 ? 'it' : 'them'}</button>
         <button type="button" onClick={onConfirm} className="h-10 rounded-full bg-destructive px-4 text-sm font-semibold text-white">Delete {clipCount(deletes)}</button>
       </div>
     </dialog>
@@ -155,11 +135,11 @@ export function SettingsPage({ playNext, onPlayNextChange, onClose, onClipsDelet
                   />
                 }
               >
-                {!settings.canExpire && <p className="mt-2 text-sm text-warning">This can't be changed while Telegram isn't connected.</p>}
+                {!settings.canExpire && <div className="mt-2"><FieldNote tone="caution">This can't be changed while Telegram isn't connected.</FieldNote></div>}
                 {telegramIsShorter && (
-                  <p className="mt-2 text-sm text-warning">
+                  <div className="mt-2"><FieldNote tone="caution">
                     Your Telegram channel deletes clips after {keepLabel(telegramDays)} by itself. To keep new clips longer, turn off auto-delete in the channel's settings on Telegram.
-                  </p>
+                  </FieldNote></div>
                 )}
               </Row>
               <Row title="Quality of new clips" description={QUALITY_NOTES[settings.quality]}>
@@ -168,7 +148,7 @@ export function SettingsPage({ playNext, onPlayNextChange, onClose, onClipsDelet
                   value={settings.quality}
                   options={[{ value: 'original', label: 'Original' }, { value: '1080p', label: '1080p' }, { value: '720p', label: '720p' }]}
                   disabled={saving}
-                  className="mt-3"
+                  className="-mx-2 mt-3 w-[calc(100%+1rem)]"
                   onValueChange={(value) => void save({ quality: value as Quality })}
                 />
               </Row>
@@ -206,26 +186,14 @@ export function SettingsPage({ playNext, onPlayNextChange, onClose, onClipsDelet
               <Row
                 title={`${sizeLabel(settings.cacheBytes)} in use`}
                 description="Clearing this deletes no clips. They stay on Telegram."
-                control={<button type="button" disabled={saving || settings.cacheBytes === 0} onClick={() => void run(async () => setSettings(await clearCache()))} className={BUTTON}>Clear</button>}
+                control={<button type="button" disabled={saving || settings.cacheBytes === 0} onClick={() => void run(async () => setSettings(await clearCache()))} className={PILL_BUTTON}>Clear</button>}
               />
             </Group>
           )}
 
           {getGlassEngine() && (
-            <Group title="Look on this device">
-              <Row
-                title="Menus and buttons"
-                description={glass.testing ? 'Testing liquid glass on this device…' : LOOK_NOTES[glass.reason]}
-                control={glass.reason !== 'transparency' && <button type="button" disabled={glass.testing} onClick={() => void testGlassSpeed()} className={BUTTON}>{glass.reason === 'untested' ? 'Test' : 'Test again'}</button>}
-              >
-                <SegmentedChoice
-                  label="Menus and buttons"
-                  value={glass.look}
-                  options={[{ value: 'glass', label: 'Liquid glass' }, { value: 'solid', label: 'Solid' }]}
-                  className="mt-3"
-                  onValueChange={(value) => chooseGlassLook(value as 'glass' | 'solid')}
-                />
-              </Row>
+            <Group title="Appearance">
+              <GlassLookRow {...glass} onChoose={chooseGlassLook} onTest={() => void testGlassSpeed()} />
             </Group>
           )}
         </div>

@@ -135,9 +135,12 @@ export function App() {
           <div ref={scroller} data-scroller className="flex h-full flex-col overflow-y-auto pb-20">
             <ClipList timeline={timeline} overview={overview} clock={clock} selected={shown} failed={failed} onSelect={play} onOlder={loadOlder} onNewer={loadNewer} />
           </div>
-          <div aria-hidden data-glass-skip="" className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-16 bg-linear-to-t from-background/80 to-transparent" />
+          <div aria-hidden data-glass-skip="" className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[calc(var(--floating-bottom)+5rem)] bar-fade" />
           <div className="pointer-events-none absolute inset-x-4 bottom-(--floating-bottom) z-20 grid grid-cols-[1fr_auto_1fr] items-end *:pointer-events-auto">
-            <div className="justify-self-start">{!isDesktop && profile}</div>
+            <div className="relative justify-self-start">
+              {!isDesktop && profile && <div aria-hidden data-glass-skip="" className="pointer-events-none absolute -inset-9 picture-glow" />}
+              {!isDesktop && profile}
+            </div>
             <DayPicker overview={overview} today={clock.dayOf(Date.now())} onPick={(day) => void pickDay(day)} />
             <div className="justify-self-end">{!isDesktop && settingsButton}</div>
           </div>
