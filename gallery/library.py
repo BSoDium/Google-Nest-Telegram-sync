@@ -21,16 +21,19 @@ ALWAYS_REMOVABLE = 10
 
 
 def make_thumbnail(video: bytes) -> Optional[bytes]:
-    # A pipe can't be used as input: the index of these files is at their end.
-    with tempfile.NamedTemporaryFile(suffix=".mp4") as source:
-        source.write(video)
-        source.flush()
-        result = subprocess.run(
-            ["ffmpeg", "-v", "error", "-i", source.name, "-frames:v", "1",
-             "-vf", f"scale={THUMBNAIL_WIDTH}:-2", "-f", "mjpeg", "-q:v", "5", "pipe:1"],
-            capture_output=True, timeout=THUMBNAIL_TIMEOUT_SECONDS)
-    if result.returncode != 0:
-        logger.warning(f"Could not make a thumbnail: {result.stderr[:200]!r}")
+    """The first frame as a JPEG, or None if it can't be made: a clip is still worth showing without it."""
+    try:
+        # A pipe can't be used as input: the index of these files is at their end.
+        with tempfile.NamedTemporaryFile(suffix=".mp4") as source:
+            source.write(video)
+            source.flush()
+            result = subprocess.run(
+                ["ffmpeg", "-v", "error", "-i", source.name, "-frames:v", "1",
+                 "-vf", f"scale={THUMBNAIL_WIDTH}:-2", "-f", "mjpeg", "-q:v", "5", "pipe:1"],
+                capture_output=True, check=True, timeout=THUMBNAIL_TIMEOUT_SECONDS)
+    except (OSError, subprocess.SubprocessError) as error:
+        logger.warning(f"Could not make a thumbnail: {error!r}")
+        return None
     return result.stdout or None
 
 
