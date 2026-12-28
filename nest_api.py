@@ -62,4 +62,9 @@ class NestDoorbellDevice(object):
         return self.__download_event_by_time(
             camera_event.start_time,
             camera_event.end_time
-        ) 
+        )
+
+
+# models.py can't import NestDoorbellDevice at runtime (circular import), so pydantic
+# has to resolve the CameraEvent.device annotation here, once the class exists.
+CameraEvent.model_rebuild()
