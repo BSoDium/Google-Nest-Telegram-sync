@@ -1,6 +1,11 @@
+import asyncio
 import datetime
+import logging
+import socket
+import struct
 
 import pytest
+from aiohttp import ClientPayloadError, web
 
 from gallery import library as library_module
 from gallery.block_cache import BLOCK_SIZE
@@ -118,3 +123,50 @@ async def test_telegram_failures(client, library, archive, resource, error, stat
 @pytest.mark.parametrize("path", ["/api/clips?before=x", "/api/clips?limit=x", "/api/clips?day=x"])
 async def test_malformed_queries(client, path):
     assert (await client.get(path)).status == 400
+
+
+async def test_leaving_mid_download_is_not_an_error(library, archive, caplog, tmp_path):
+    (tmp_path / "index.html").write_text("app")
+    video = bytes(BLOCK_SIZE) * 40
+    library.store.save(make_clip(1, size=len(video)))
+    archive.videos[1] = video
+    caplog.set_level(logging.DEBUG, "tools")
+    # The real runner: aiohttp's test server cancels the requests of clients that leave, which hides the error.
+    runner = web.AppRunner(create_app(library, ["owner@github"], str(tmp_path)), access_log=None)
+    await runner.setup()
+    try:
+        await web.TCPSite(runner, "127.0.0.1", 0).start()
+        reader, writer = await asyncio.open_connection(*runner.addresses[0], limit=1024)
+        writer.write(f"GET /api/clips/1/video HTTP/1.1\r\nHost: clips\r\n{IDENTITY_HEADER}: Owner@github\r\n\r\n".encode())
+        await reader.readuntil(b"\r\n\r\n")
+        blocks = -1
+        while blocks != len(archive.reads):  # until the server waits for the client to take more
+            blocks = len(archive.reads)
+            await asyncio.sleep(0.2)
+        assert blocks < 40
+        # Closing without lingering resets the connection.
+        writer.get_extra_info("socket").setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+        writer.transport.abort()
+        await asyncio.sleep(0.2)
+    finally:
+        await runner.cleanup()
+    assert [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING] == []
+    assert "The viewer left while message 1 was playing" in caplog.messages
+
+
+@pytest.mark.parametrize("error", [ConnectionError, ConnectionResetError])
+async def test_losing_telegram_mid_download_is_still_an_error(client, library, archive, caplog, monkeypatch, error):
+    library.store.save(make_clip(1))
+    archive.videos[1] = VIDEO
+    read = archive.read
+
+    async def read_only_the_start(clip, offset, length):
+        if offset:
+            raise error("Telegram went away")
+        return await read(clip, offset, length)
+
+    monkeypatch.setattr(library.cache, "_fetch", read_only_the_start)
+    response = await client.get("/api/clips/1/video")
+    with pytest.raises(ClientPayloadError):
+        await asyncio.wait_for(response.read(), 5)
+    assert any(r.exc_info and "Telegram went away" in str(r.exc_info[1]) for r in caplog.records)

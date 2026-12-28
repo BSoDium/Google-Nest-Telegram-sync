@@ -161,12 +161,26 @@ async def video(request: web.Request) -> web.StreamResponse:
     })
     response.content_length = stop - start
     try:
-        await response.prepare(request)
+        with _viewer_connection():
+            await response.prepare(request)
         if request.method != "HEAD":
             await _send(response, library, clip, start, stop, block)
-    except ConnectionResetError:
+    except _ViewerLeft:
         logger.debug(f"The viewer left while message {clip.message_id} was playing")
     return response
+
+
+class _ViewerLeft(Exception):
+    """The browser closed the connection before the end of its video."""
+
+
+@contextmanager
+def _viewer_connection():
+    """Goes around writes to the viewer only: losing Telegram raises a ConnectionError too, and has to be reported."""
+    try:
+        yield
+    except ConnectionError as error:
+        raise _ViewerLeft from error
 
 
 async def _send(response: web.StreamResponse, library: Library, clip: Clip, start: int, stop: int, block: bytes) -> None:
@@ -178,12 +192,14 @@ async def _send(response: web.StreamResponse, library: Library, clip: Clip, star
                 library.cache.prefetch(clip, index + ahead)
         offset = position - index * BLOCK_SIZE
         data = block[offset:offset + stop - position]
-        await response.write(data)
+        with _viewer_connection():
+            await response.write(data)
         position += len(data)
         if position >= stop:
             break
         block = await library.cache.read(clip, position // BLOCK_SIZE)
-    await response.write_eof()
+    with _viewer_connection():
+        await response.write_eof()
 
 
 def _byte_range(request: web.Request, size: int) -> tuple[int, int]:
