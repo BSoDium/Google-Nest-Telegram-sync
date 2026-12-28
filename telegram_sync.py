@@ -62,8 +62,7 @@ class TelegramEventsSync(object):
 
         logger.info(f"Syncing: {nest_device.device_id}")
         all_recent_camera_events: list[CameraEvent] = nest_device.get_events(
-            end_time=pytz.timezone(self._timezone).localize(
-                datetime.datetime.now()),
+            end_time=datetime.datetime.now(datetime.timezone.utc),
             # Maximum saved events is 3 hours (free plan)
             duration_minutes=3 * 60
         )
