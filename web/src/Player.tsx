@@ -8,6 +8,8 @@ interface Props {
   clock: Clock
   /** False for the clip shown when the app opens, which waits for a tap. */
   autoPlay: boolean
+  /** Another page covers the player. */
+  covered: boolean
   archiveConnected: boolean
   onNewer: (() => void) | undefined
   onOlder: (() => void) | undefined
@@ -16,7 +18,7 @@ interface Props {
 
 const STEP_BUTTON = 'flex size-11 items-center justify-center rounded-full hover:bg-surface disabled:opacity-30'
 
-export function Player({ clip, clock, autoPlay, archiveConnected, onNewer, onOlder, onEnded }: Props) {
+export function Player({ clip, clock, autoPlay, covered, archiveConnected, onNewer, onOlder, onEnded }: Props) {
   const video = useRef<HTMLVideoElement>(null)
   const [failedUrl, setFailedUrl] = useState<string>()
   const url = videoUrl(clip)
@@ -27,8 +29,12 @@ export function Player({ clip, clock, autoPlay, archiveConnected, onNewer, onOld
     video.current?.play().catch((error: unknown) => console.warn('Did not start by itself', error))
   }, [url, autoPlay])
 
+  useEffect(() => {
+    if (covered) video.current?.pause()
+  }, [covered])
+
   return (
-    <div className="flex flex-col wide:h-full wide:justify-center">
+    <div className="flex flex-col wide:min-h-0 wide:flex-1 wide:justify-center">
       <div className="relative aspect-video w-full overflow-hidden bg-black lg:rounded-2xl">
         <video
           ref={video}

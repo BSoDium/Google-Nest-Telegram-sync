@@ -6,14 +6,16 @@ from aiohttp import web
 
 from gallery.library import Library
 from gallery.server import create_app
+from gallery.settings import Settings
 from gallery.telegram_archive import TelegramArchive
 from tools import logger
 
 DATA_DIR = os.getenv("DATA_DIR", "/data")
 WEB_DIR = os.getenv("WEB_DIR", "web/dist")
 WEB_PORT = int(os.getenv("WEB_PORT", "8080"))
-CACHE_BYTES = int(float(os.getenv("VIDEO_CACHE_GB", "5")) * 1024 ** 3)
+CACHE_GB = float(os.getenv("VIDEO_CACHE_GB", "5"))
 RECONCILE_INTERVAL_SECONDS = 24 * 60 * 60
+EXPIRE_INTERVAL_SECONDS = 60 * 60
 RETRY_SECONDS = 5 * 60
 
 
@@ -41,6 +43,15 @@ async def _keep_archive_in_step(archive: TelegramArchive, library: Library) -> N
             await asyncio.sleep(RETRY_SECONDS)
 
 
+async def _expire_regularly(library: Library) -> None:
+    while True:
+        await asyncio.sleep(EXPIRE_INTERVAL_SECONDS)
+        try:
+            await library.expire()
+        except Exception as error:
+            logger.warning(f"Could not delete expired clips, trying again later: {error!r}")
+
+
 async def start_gallery(bot_token: str, channel_id: str, timezone: str) -> tuple[Optional[Library], list]:
     """Like `_start_gallery`, but a web app that can't start must not stop clips from being sent."""
     try:
@@ -60,7 +71,7 @@ async def _start_gallery(bot_token: str, channel_id: str, timezone: str) -> tupl
         logger.info("ALLOWED_TAILSCALE_LOGIN is not set: the web app is off")
         return None, []
     archive = _archive(bot_token, channel_id)
-    library = Library(DATA_DIR, timezone, CACHE_BYTES, archive)
+    library = Library(DATA_DIR, timezone, Settings(cache_gb=CACHE_GB), archive)
     runner = web.AppRunner(create_app(library, logins, WEB_DIR), access_log=None)
     await runner.setup()
     await web.TCPSite(runner, port=WEB_PORT).start()
@@ -68,4 +79,5 @@ async def _start_gallery(bot_token: str, channel_id: str, timezone: str) -> tupl
     kept = [runner]
     if archive:
         kept.append(asyncio.create_task(_keep_archive_in_step(archive, library)))
+        kept.append(asyncio.create_task(_expire_regularly(library)))
     return library, kept

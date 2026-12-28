@@ -1,5 +1,6 @@
 import { CalendarDays, X } from 'lucide-react'
 import { useRef } from 'react'
+import { GlassPill } from '@/components/GlassPill'
 import type { Overview } from './api.ts'
 import { DayStrip } from './DayStrip.tsx'
 import { dayLabel } from './time.ts'
@@ -8,13 +9,16 @@ export function DayPicker({ overview, today, onPick }: { overview: Overview; tod
   const dialog = useRef<HTMLDialogElement>(null)
   return (
     <>
-      <button type="button" onClick={() => dialog.current?.showModal()} className="flex h-10 items-center gap-2 rounded-full bg-surface px-4 text-sm font-medium">
-        <CalendarDays aria-hidden className="size-4" />
-        Go to day
-      </button>
+      <GlassPill placement="floating">
+        <button type="button" data-glass-skip="" onClick={() => dialog.current?.showModal()} className="relative flex h-12 items-center gap-2 rounded-full px-5 text-sm font-semibold">
+          <CalendarDays aria-hidden className="size-4" />
+          Go to day
+        </button>
+      </GlassPill>
       <dialog
         ref={dialog}
         aria-label="Go to day"
+        data-glass-skip=""
         onClick={(event) => event.target === dialog.current && dialog.current.close()}
         className="mx-auto mt-auto mb-0 max-h-[80dvh] w-full max-w-lg overflow-hidden rounded-t-3xl bg-background text-foreground sm:mb-auto sm:rounded-3xl"
       >

@@ -3,7 +3,7 @@ import os
 import shutil
 from collections import OrderedDict
 from pathlib import Path
-from typing import Awaitable, Callable
+from typing import Awaitable, Callable, Optional
 
 from gallery.clip_store import Clip
 
@@ -49,6 +49,18 @@ class BlockCache:
     def add_clip(self, clip: Clip, video: bytes) -> None:
         for index, start in enumerate(range(0, len(video), BLOCK_SIZE)):
             self._write(self._name(clip), index, video[start:start + BLOCK_SIZE])
+
+    @property
+    def size(self) -> int:
+        return sum(self._sizes.values())
+
+    def set_limit(self, max_bytes: int) -> None:
+        self._max_bytes = max_bytes
+        self._evict()
+
+    def clear(self) -> None:
+        for name in list(self._sizes):
+            self._delete(name)
 
     def remove_clip(self, message_id: int) -> None:
         for name in [n for n in self._sizes if n.startswith(f"{message_id}_")]:
@@ -97,8 +109,8 @@ class BlockCache:
             self._sizes.move_to_end(name)
             os.utime(self._root / name)
 
-    def _evict(self, keep: str) -> None:
-        while sum(self._sizes.values()) > self._max_bytes:
+    def _evict(self, keep: Optional[str] = None) -> None:
+        while self._sizes and self.size > self._max_bytes:
             oldest = next(iter(self._sizes))
             if oldest == keep:
                 return

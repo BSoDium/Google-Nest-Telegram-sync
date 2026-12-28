@@ -2,11 +2,13 @@ from typing import Optional
 
 from telethon import TelegramClient
 from telethon.errors import FileReferenceExpiredError
+from telethon.tl.functions.channels import GetFullChannelRequest
 from telethon.tl.types import Message
 
 from gallery.clip_store import Clip
 
 REQUEST_SIZE = 512 * 1024
+SECONDS_PER_DAY = 24 * 60 * 60
 
 
 class ArchiveUnavailable(Exception):
@@ -47,6 +49,17 @@ class TelegramArchive:
         await self._ensure_connected()
         found = await self._client.get_messages(self._channel, ids=ids)
         return {message.id: message for message in found if isinstance(message, Message)}
+
+    async def delete(self, ids: list[int]) -> None:
+        await self._ensure_connected()
+        await self._client.delete_messages(self._channel, ids)
+
+    async def auto_delete_days(self) -> Optional[int]:
+        """The channel's own auto-delete timer. Telegram doesn't let bots change it."""
+        await self._ensure_connected()
+        channel = await self._client(GetFullChannelRequest(self._channel))
+        seconds = channel.full_chat.ttl_period
+        return seconds // SECONDS_PER_DAY if seconds else None
 
     async def thumbnail(self, message: Message) -> Optional[bytes]:
         return await self._client.download_media(message, bytes, thumb=-1)

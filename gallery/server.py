@@ -1,5 +1,8 @@
+import asyncio
 import datetime
+import shutil
 from contextlib import contextmanager
+from dataclasses import replace
 from itertools import groupby
 from pathlib import Path
 from typing import Optional
@@ -9,18 +12,22 @@ from aiohttp import web
 
 from gallery.block_cache import BLOCK_SIZE
 from gallery.clip_store import Clip
+from gallery.identity import IDENTITY_HEADER, signed_in_user
 from gallery.library import Library
+from gallery.settings import InvalidSetting
 from gallery.telegram_archive import ArchiveUnavailable, ClipDeleted
 from tools import logger
 
-IDENTITY_HEADER = "Tailscale-User-Login"
 DEFAULT_PAGE = 40
 MAX_PAGE = 200
 PREFETCHED_BLOCKS = 3
 IMMUTABLE = "private, max-age=31536000, immutable"
 REVALIDATE = "no-cache"
+TELEGRAM_ANSWER_SECONDS = 5
+SETTING_NAMES = {"keepDays": "keep_days", "quality": "quality", "cacheGb": "cache_gb"}
 
 LIBRARY = web.AppKey("library", Library)
+BACKGROUND = web.AppKey("background", set)
 
 
 def _identity_check(allowed_logins: frozenset[str]):
@@ -30,6 +37,10 @@ def _identity_check(allowed_logins: frozenset[str]):
         if login.lower() not in allowed_logins:
             logger.warning(f"Rejected a request without an allowed Tailscale identity: {login or 'none'}")
             raise web.HTTPForbidden(text="This app is only available to its owner, through Tailscale.")
+        # The identity comes from the network, not from a cookie, so another site open in the
+        # owner's browser could otherwise change things here in the owner's name.
+        if request.method not in ("GET", "HEAD") and request.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
+            raise web.HTTPForbidden(text="This request came from another site.")
         return await handler(request)
     return check
 
@@ -189,12 +200,97 @@ def _byte_range(request: web.Request, size: int) -> tuple[int, int]:
     return start, stop
 
 
+async def me(request: web.Request) -> web.Response:
+    library = request.app[LIBRARY]
+    clips, size = library.store.totals()
+    return web.json_response({
+        "user": signed_in_user(request.headers),
+        "archiveConnected": library.archive_connected,
+        "lastSyncAt": int(library.last_sync.timestamp() * 1000) if library.last_sync else None,
+        "clips": clips,
+        "clipBytes": size,
+    }, headers={"Cache-Control": "no-store"})
+
+
+async def _settings_json(library: Library) -> dict:
+    current = library.settings.current
+    try:
+        telegram_keep_days = await asyncio.wait_for(library.telegram_keep_days(), TELEGRAM_ANSWER_SECONDS)
+    except Exception as error:
+        logger.warning(f"Could not read the channel's auto-delete timer: {error!r}")
+        telegram_keep_days = None
+    return {
+        **{name: getattr(current, field) for name, field in SETTING_NAMES.items()},
+        "telegramKeepDays": telegram_keep_days,
+        "canExpire": library.archive_connected,
+        "cacheBytes": library.cache.size,
+        "diskFreeBytes": shutil.disk_usage(library.data_dir).free,
+    }
+
+
+async def read_settings(request: web.Request) -> web.Response:
+    return web.json_response(await _settings_json(request.app[LIBRARY]), headers={"Cache-Control": "no-store"})
+
+
+async def change_settings(request: web.Request) -> web.Response:
+    """Answers 409 with a count when the change would delete clips, until `confirmedDeletes` covers that many."""
+    library = request.app[LIBRARY]
+    try:
+        body = await request.json()
+        confirmed = body.pop("confirmedDeletes", 0)
+        changes = {SETTING_NAMES[name]: value for name, value in body.items()}
+        # Checks the values before anything depends on them.
+        wanted = replace(library.settings.current, **changes)
+        if not isinstance(confirmed, int):
+            raise TypeError("confirmedDeletes")
+    except InvalidSetting as error:
+        raise web.HTTPBadRequest(text=str(error))
+    except (ValueError, KeyError, AttributeError, TypeError):
+        raise web.HTTPBadRequest(text="Those settings could not be read.")
+
+    if "keep_days" in changes:
+        if not library.archive_connected:
+            raise web.HTTPServiceUnavailable(text="Telegram is not connected")
+        deletes = len(library.expired(wanted.keep_days))
+        if deletes > confirmed:
+            return web.json_response({"deletes": deletes}, status=409)
+
+    library.settings.change(**changes)
+    library.cache.set_limit(wanted.cache_bytes)
+    if "keep_days" in changes:
+        _run_in_background(request.app, library.expire())
+    return web.json_response(await _settings_json(library))
+
+
+async def clear_cache(request: web.Request) -> web.Response:
+    library = request.app[LIBRARY]
+    library.cache.clear()
+    return web.json_response(await _settings_json(library))
+
+
+def _run_in_background(app: web.Application, work) -> None:
+    async def run() -> None:
+        try:
+            await work
+        except Exception as error:
+            logger.warning(f"Could not delete expired clips, trying again later: {error!r}")
+
+    task = asyncio.create_task(run())
+    app[BACKGROUND].add(task)
+    task.add_done_callback(app[BACKGROUND].discard)
+
+
 def create_app(library: Library, allowed_logins: list[str], web_dir: str) -> web.Application:
     app = web.Application(middlewares=[_identity_check(frozenset(login.lower() for login in allowed_logins))])
     app[LIBRARY] = library
+    app[BACKGROUND] = set()
     app.add_routes([
         web.get("/api/clips", list_clips),
         web.get("/api/overview", overview),
+        web.get("/api/me", me),
+        web.get("/api/settings", read_settings),
+        web.patch("/api/settings", change_settings),
+        web.delete("/api/cache", clear_cache),
         web.get(r"/api/clips/{id:\d{1,15}}/thumbnail", thumbnail),
         web.get(r"/api/clips/{id:\d{1,15}}/video", video),
     ])

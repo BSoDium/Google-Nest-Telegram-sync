@@ -4,6 +4,10 @@
 /* Room for the player and the timeline side by side, which includes a phone held sideways. */
 @custom-variant wide (@media (min-width: 64rem) or ((orientation: landscape) and (min-width: 40rem)));
 
+/* How the switch shared with WhatsApp Curtain names its two states. */
+@custom-variant data-checked (&:where([data-state="checked"]));
+@custom-variant data-unchecked (&:where([data-state="unchecked"]));
+
 @theme inline {
   --font-sans: 'Geist Variable', sans-serif;
   --color-background: var(--background);
@@ -12,6 +16,15 @@
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-tally: var(--tally);
+  /* Names used by the components shared with WhatsApp Curtain. */
+  --color-group: var(--surface);
+  --color-muted-foreground: var(--muted);
+  --color-border: var(--line);
+  --color-input: var(--line);
+  --color-ring: var(--tally);
+  --color-active: #10b981;
+  --color-warning: var(--warning);
+  --color-destructive: var(--destructive);
 }
 
 :root {
@@ -22,6 +35,9 @@
   --line: oklch(0.9 0 0);
   /* The red light on a camera that is recording. */
   --tally: oklch(0.63 0.22 31);
+  --warning: oklch(0.52 0.13 65);
+  --destructive: oklch(0.55 0.23 27);
+  --floating-bottom: max(1rem, calc(env(safe-area-inset-bottom) + 0.5rem));
   color-scheme: light;
 }
 
@@ -33,6 +49,8 @@
     --muted: oklch(0.708 0 0);
     --line: oklch(1 0 0 / 12%);
     --tally: oklch(0.7 0.2 33);
+    --warning: oklch(0.8 0.15 80);
+    --destructive: oklch(0.6 0.22 27);
     color-scheme: dark;
   }
 }
@@ -41,6 +59,10 @@
   body {
     @apply bg-background text-foreground font-sans;
     overscroll-behavior: none;
+  }
+  /* The shadow of glass near the edge would make a phone's page wider than its screen. */
+  #root {
+    overflow-x: clip;
   }
   button:not(:disabled) {
     cursor: pointer;
@@ -55,11 +77,23 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 88px;
   /* Clear of the sticky day header and the button at the bottom. */
-  scroll-margin-block: 5.5rem;
+  scroll-margin-block: 6rem;
 }
 
 dialog::backdrop {
   background: oklch(0 0 0 / 55%);
+}
+
+/* Changes nothing: an element that is removed after its last animation stays for as long as this runs. */
+@keyframes stay {
+  to {
+    outline-offset: 0;
+  }
+}
+
+/* Set by theme.ts for a moment, so that everything changes between light and dark at once. */
+.theme-transition-off * {
+  transition: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

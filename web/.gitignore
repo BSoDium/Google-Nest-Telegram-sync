@@ -1,2 +1,4 @@
 node_modules/
 dist/
+# Ignored by the Python rules in the folder above.
+!src/lib/

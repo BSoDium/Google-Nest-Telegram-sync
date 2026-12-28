@@ -1,7 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="116" fill="#0a0a0a"/>
-  <circle cx="256" cy="264" r="126" fill="none" stroke="#fafafa" stroke-width="36"/>
-  <circle cx="256" cy="264" r="52" fill="#fafafa"/>
-  <circle cx="372" cy="140" r="58" fill="#0a0a0a"/>
-  <circle cx="372" cy="140" r="34" fill="#ff5a3c"/>
+  <defs>
+    <linearGradient id="light" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff7d52" />
+      <stop offset="1" stop-color="#cf2f17" />
+    </linearGradient>
+    <clipPath id="upper"><path d="M0 0h512v222H0z" /></clipPath>
+    <clipPath id="lower"><path d="M0 222h512v290H0z" /></clipPath>
+    <path id="play" d="M224 166v112l95-56z" stroke-width="22" stroke-linejoin="round" />
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#light)" />
+  <!-- A camera on its stand. All of it is inside the circle that launchers never crop. -->
+  <g fill="none" stroke="#fff" stroke-width="28" stroke-linecap="round">
+    <circle cx="256" cy="222" r="122" />
+    <path d="M256 344v52M178 402h156" />
+  </g>
+  <use href="#play" clip-path="url(#upper)" fill="#fff" stroke="#fff" />
+  <g opacity=".6"><use href="#play" clip-path="url(#lower)" fill="#fff" stroke="#fff" /></g>
 </svg>
