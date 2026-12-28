@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-export const PILL_BUTTON = 'h-9 shrink-0 rounded-full bg-foreground/8 px-4 text-sm font-semibold hover:bg-foreground/12 disabled:opacity-50'
+export const PILL_BUTTON = 'press h-9 shrink-0 rounded-full bg-foreground/8 px-4 text-sm font-semibold hover:bg-foreground/12 disabled:opacity-50'
 
 export function Row({ title, description, control, children }: { title: string; description?: ReactNode; control?: ReactNode; children?: ReactNode }) {
   return (
@@ -9,7 +9,7 @@ export function Row({ title, description, control, children }: { title: string; 
         <p className="font-medium">{title}</p>
         {control}
       </div>
-      {description && <p className="mt-1 text-sm text-foreground/70">{description}</p>}
+      {description && <div className="mt-1 text-sm text-foreground/70">{description}</div>}
       {children}
     </div>
   )

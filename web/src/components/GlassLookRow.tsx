@@ -1,5 +1,6 @@
 import type { GlassChoice, GlassLook, GlassReason } from '@/lib/glassChoice';
 import { ChoiceCards } from './ChoiceCards';
+import { CrossFade } from './CrossFade';
 import { FieldNote } from './FieldNote';
 import { PILL_BUTTON, Row } from '../SettingRow.tsx';
 
@@ -36,7 +37,7 @@ export function GlassLookRow({ look, recommended, reason, testing, onChoose, onT
       <ChoiceCards label="Look of menus and buttons" value={look} choices={LOOKS} recommended={tested ? recommended : undefined} onValueChange={(id) => onChoose(id as GlassLook)} />
       <div className="mt-3 flex flex-col items-start gap-3 sm:min-h-8 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <div role="status" className="min-w-0 text-sm text-foreground/70">
-          {renderReason()}
+          <CrossFade phase={testing ? 'testing' : `${reason} ${look}`}>{renderReason()}</CrossFade>
         </div>
         {reason !== 'transparency' && (
           <button type="button" disabled={testing} onClick={onTest} className={PILL_BUTTON}>

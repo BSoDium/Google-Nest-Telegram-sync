@@ -160,12 +160,10 @@ async def video(request: web.Request) -> web.StreamResponse:
         **({"Content-Range": f"bytes {start}-{stop - 1}/{clip.size}"} if partial else {}),
     })
     response.content_length = stop - start
-    await response.prepare(request)
-    if request.method == "HEAD":
-        return response
-
     try:
-        await _send(response, library, clip, start, stop, block)
+        await response.prepare(request)
+        if request.method != "HEAD":
+            await _send(response, library, clip, start, stop, block)
     except ConnectionResetError:
         logger.debug(f"The viewer left while message {clip.message_id} was playing")
     return response
