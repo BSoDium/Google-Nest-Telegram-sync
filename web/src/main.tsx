@@ -1,11 +1,21 @@
+import { MotionConfig } from 'motion/react'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { initSystemTheme } from '@/lib/theme'
+import { testNewDevice } from '@/lib/solidGlass'
+import { warmGlassControls } from '@/lib/warmGlassControls'
 import { App } from './App.tsx'
 import './index.css'
 
+initSystemTheme()
+warmGlassControls()
+testNewDevice()
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <MotionConfig reducedMotion="user">
+      <App />
+    </MotionConfig>
   </StrictMode>,
 )
 

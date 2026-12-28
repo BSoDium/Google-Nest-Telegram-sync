@@ -3,6 +3,7 @@ from tools import logger, get_video_metadata
 from models import CameraEvent
 
 from gallery.caption import clip_caption
+from gallery.compression import compress
 from gallery.library import Library
 
 from io import BytesIO
@@ -98,6 +99,8 @@ class TelegramEventsSync(object):
             # In a thread, like the other blocking calls: the web app shares this event loop.
             video_data = await asyncio.to_thread(
                 nest_device.download_camera_event, camera_event_obj)
+            if self._library:
+                video_data = await asyncio.to_thread(compress, video_data, self._library.settings.current.quality)
             video_io = BytesIO(video_data)
 
             metadata = await asyncio.to_thread(get_video_metadata, video_data)
@@ -185,3 +188,5 @@ class TelegramEventsSync(object):
         logger.info("Syncing all camera devices")
         for nest_device in self._nest_camera_devices:
             await self.sync_single_nest_camera(nest_device)
+        if self._library:
+            self._library.last_sync = datetime.datetime.now(datetime.timezone.utc)

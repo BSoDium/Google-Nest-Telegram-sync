@@ -122,7 +122,7 @@ It is off until `ALLOWED_TAILSCALE_LOGIN` is set, and is meant to be reached thr
 | --- | --- |
 | `ALLOWED_TAILSCALE_LOGIN` | Tailscale logins that may open the app, separated by commas. |
 | `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` | From [my.telegram.org](https://my.telegram.org), under "API development tools". Needed to play clips that have left the cache, and to import those sent before the app was set up: bots can't download files over 20 MB through the normal bot API. |
-| `VIDEO_CACHE_GB` | Size of the video cache. Defaults to 5. |
+| `VIDEO_CACHE_GB` | Size of the video cache, until it is changed in the app. Defaults to 5. |
 | `WEB_HOST_PORT` | Port on the host's loopback address. Defaults to 4757. |
 
 ```bash
@@ -132,7 +132,15 @@ tailscale serve --bg 4757
 > [!WARNING]
 > The app trusts the `Tailscale-User-Login` header, so its port must only be reachable through Tailscale Serve. Don't publish it on another address, and don't use Funnel. `/data/telegram.session` gives access to the bot: treat it like the bot's token.
 
+The app's settings are kept in `/data/settings.json`:
+
+- **How long clips are kept.** Older ones are deleted from Telegram as well, so the bot needs the right to delete messages. Off by default. The channel's own auto-delete timer also applies, and Telegram doesn't let bots change it.
+- **Quality of new clips.** They can be made smaller before they are sent, at 1080p or 720p. A one-minute clip then takes a few seconds of processing. If it fails, the original is sent.
+- **Size of the video cache.**
+
 Clips are matched with the channel at startup and once a day, so a video deleted from Telegram also disappears from the app. That includes videos removed by the channel's auto-delete timer, if it has one.
+
+The glass controls in `web/src/components/liquid-glass` are from [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) (MIT).
 
 ## Architecture
 

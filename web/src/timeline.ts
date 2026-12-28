@@ -5,6 +5,8 @@ export interface Timeline {
   clips: Clip[]
   hasOlder: boolean
   hasNewer: boolean
+  /** The clips that the last refresh added at the top. */
+  arrived?: ReadonlySet<number>
 }
 
 export const fromPage = (page: ClipPage, hasNewer = false): Timeline => ({
@@ -33,5 +35,7 @@ export function refreshLatest(timeline: Timeline, page: ClipPage): Timeline {
   const older = timeline.clips.filter(
     (clip) => clip.startedAt < oldest.startedAt || (clip.startedAt === oldest.startedAt && clip.id < oldest.id),
   )
-  return { ...timeline, clips: [...page.clips, ...older], hasOlder: older.length > 0 ? timeline.hasOlder : page.more }
+  const newest = timeline.clips[0]
+  const arrived = new Set(page.clips.filter((clip) => !known.has(clip.id) && clip.startedAt >= newest.startedAt).map((clip) => clip.id))
+  return { ...timeline, clips: [...page.clips, ...older], arrived, hasOlder: older.length > 0 ? timeline.hasOlder : page.more }
 }

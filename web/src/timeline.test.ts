@@ -19,6 +19,7 @@ test('a refresh adds new clips, updates grown ones, drops deleted ones and keeps
   expect(ids(next)).toEqual([7, 6, 4, 3, 2])
   expect(next.clips[1].durationMs).toBe(9000)
   expect(next.hasOlder).toBe(true)
+  expect([...next.arrived!]).toEqual([7])
 })
 
 test('a refresh starts over rather than leaving a hole', () => {

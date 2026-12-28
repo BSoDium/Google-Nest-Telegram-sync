@@ -30,6 +30,22 @@ async def test_a_clip_is_sent_once_then_edited_when_it_grows(tmp_path, monkeypat
     record(30)
     await sync.sync()
     sync._telegram_bot.edit_message_media.assert_awaited_once()
+    assert library.last_sync is not None
     clip = library.store.get(9)
     assert (clip.duration_ms, clip.size) == (30_000, 30)
     assert await library.cache.read(clip, 0) == b"v" * 30
+
+
+async def test_a_clip_is_sent_and_kept_in_the_chosen_quality(tmp_path, monkeypatch, library):
+    monkeypatch.setattr(TelegramEventsSync, "STATE_FILE_PATH", str(tmp_path / "sent.json"))
+    monkeypatch.setattr("telegram_sync.get_video_metadata", lambda _video: METADATA)
+    monkeypatch.setattr("telegram_sync.compress", lambda video, quality: f"{quality} of ".encode() + video)
+    library.settings.change(quality="720p")
+    camera = NestDoorbellDevice(None, "device", "Cam")
+    camera.get_events = lambda **_: [CameraEvent(device=camera, start_time=START, duration=datetime.timedelta(seconds=20))]
+    camera.download_camera_event = lambda _event: b"video"
+    sync = TelegramEventsSync("1:token", "-1001", "Europe/Paris", [camera], library)
+    sync._telegram_bot = MagicMock(send_video=AsyncMock(return_value=MagicMock(message_id=9)))
+    await sync.sync()
+    assert sync._telegram_bot.send_video.await_args.kwargs["video"].getvalue() == b"720p of video"
+    assert await library.cache.read(library.store.get(9), 0) == b"720p of video"

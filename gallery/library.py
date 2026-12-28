@@ -8,6 +8,7 @@ from typing import Optional
 from gallery.block_cache import BLOCK_SIZE, BlockCache
 from gallery.caption import parse_caption
 from gallery.clip_store import Clip, ClipStore
+from gallery.settings import Settings, SettingsStore
 from gallery.telegram_archive import ArchiveUnavailable, TelegramArchive
 from tools import logger
 
@@ -19,6 +20,8 @@ IMPORT_BATCH = 100
 EMPTY_BATCHES_AT_END = 5
 MAX_REMOVED_SHARE = 0.5
 ALWAYS_REMOVABLE = 10
+DELETE_BATCH = 100
+MS_PER_DAY = 24 * 60 * 60 * 1000
 
 
 def make_thumbnail(parts: dict[int, bytes]) -> Optional[bytes]:
@@ -46,15 +49,19 @@ def make_thumbnail(parts: dict[int, bytes]) -> Optional[bytes]:
 class Library:
     """The clips the app shows: an index, thumbnails, and recently watched videos."""
 
-    def __init__(self, data_dir: str, timezone: str, cache_bytes: int, archive: Optional[TelegramArchive]) -> None:
+    def __init__(self, data_dir: str, timezone: str, defaults: Settings, archive: Optional[TelegramArchive]) -> None:
         root = Path(data_dir)
+        self.data_dir = data_dir
         self.timezone = timezone
         self.store = ClipStore(str(root / "clips.sqlite"))
-        self.cache = BlockCache(str(root / "video-cache"), cache_bytes, self._fetch)
+        self.settings = SettingsStore(str(root / "settings.json"), defaults)
+        self.cache = BlockCache(str(root / "video-cache"), self.settings.current.cache_bytes, self._fetch)
+        self.last_sync: Optional[datetime.datetime] = None
         self._thumbnails = root / "thumbnails"
         self._thumbnails.mkdir(exist_ok=True)
         self._archive = archive
         self._thumbnail_slots = asyncio.Semaphore(THUMBNAILS_AT_ONCE)
+        self._expiring = asyncio.Lock()
 
     @property
     def archive_connected(self) -> bool:
@@ -103,6 +110,42 @@ class Library:
         self.store.remove(message_id)
         self.cache.remove_clip(message_id)
         self.thumbnail_path(message_id).unlink(missing_ok=True)
+
+    def expired(self, keep_days: Optional[int]) -> list[int]:
+        """The clips that are older than `keep_days`, oldest first."""
+        if keep_days is None:
+            return []
+        now = datetime.datetime.now(datetime.timezone.utc).timestamp() * 1000
+        return self.store.ids_before(int(now - keep_days * MS_PER_DAY))
+
+    async def expire(self) -> int:
+        """Deletes the clips that are past the chosen age, here and on Telegram."""
+        if self._archive is None:
+            return 0
+        deleted = 0
+        async with self._expiring:
+            ids = self.expired(self.settings.current.keep_days)
+            for start in range(0, len(ids), DELETE_BATCH):
+                # The setting may have been changed in the meantime.
+                still_expired = set(self.expired(self.settings.current.keep_days))
+                batch = [i for i in ids[start:start + DELETE_BATCH] if i in still_expired]
+                if not batch:
+                    break
+                await self._archive.delete(batch)
+                # Telegram answers without an error for messages that it kept.
+                kept = await self._archive.messages(batch)
+                for message_id in batch:
+                    if message_id not in kept:
+                        self.forget(message_id)
+                        deleted += 1
+                if kept:
+                    logger.warning(f"Telegram did not delete {len(kept)} expired clips")
+        if deleted:
+            logger.info(f"Deleted {deleted} clips older than {self.settings.current.keep_days} days")
+        return deleted
+
+    async def telegram_keep_days(self) -> Optional[int]:
+        return await self._archive.auto_delete_days() if self._archive else None
 
     async def reconcile(self) -> None:
         """Adds the channel's clips that are missing here, and drops those deleted from it."""

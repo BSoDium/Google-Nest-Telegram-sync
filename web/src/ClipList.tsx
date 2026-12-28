@@ -46,7 +46,7 @@ export function ClipList({ timeline, overview, clock, selected, failed, onSelect
   return (
     <>
       {hasNewer && (
-        <button type="button" onClick={() => void onNewer()} className="mx-4 my-2 rounded-lg bg-surface px-4 py-2 text-sm font-medium">
+        <button type="button" onClick={() => void onNewer()} className="press mx-4 my-2 rounded-lg bg-surface px-4 py-2 text-sm font-medium">
           Show newer clips
         </button>
       )}
@@ -64,7 +64,7 @@ export function ClipList({ timeline, overview, clock, selected, failed, onSelect
             </header>
             <ul>
               {dayClips.map((clip) => (
-                <ClipRow key={`${clip.id}-${clip.version}`} clip={clip} clock={clock} showCamera={showCamera} selected={clip.id === selected?.id} onSelect={onSelect} />
+                <ClipRow key={`${clip.id}-${clip.version}`} clip={clip} clock={clock} showCamera={showCamera} selected={clip.id === selected?.id} arrived={timeline.arrived?.has(clip.id) ?? false} onSelect={onSelect} />
               ))}
             </ul>
           </section>

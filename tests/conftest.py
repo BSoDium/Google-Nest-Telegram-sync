@@ -3,6 +3,7 @@ import pytest
 from gallery.block_cache import BLOCK_SIZE
 from gallery.clip_store import Clip
 from gallery.library import Library
+from gallery.settings import Settings
 
 VIDEO = bytes(i * 7 % 251 for i in range(BLOCK_SIZE)) * 2 + b"the end"
 MINUTE_MS = 60_000
@@ -20,6 +21,8 @@ class FakeArchive:
         self.listed: dict[int, object] = {}
         self.reads: list[tuple[int, int]] = []
         self.connected = True
+        self.deleted: list[int] = []
+        self.undeletable: set[int] = set()
 
     async def read(self, clip, offset, length):
         self.reads.append((clip.message_id, offset))
@@ -27,6 +30,15 @@ class FakeArchive:
 
     async def messages(self, ids):
         return {i: self.listed[i] for i in ids if i in self.listed}
+
+    async def delete(self, ids):
+        self.deleted += ids
+        for i in ids:
+            if i not in self.undeletable:
+                self.listed.pop(i, None)
+
+    async def auto_delete_days(self):
+        return 93
 
     async def thumbnail(self, _message):
         return b"jpeg"
@@ -39,4 +51,4 @@ def archive():
 
 @pytest.fixture
 def library(tmp_path, archive):
-    return Library(str(tmp_path), "Europe/Paris", 100 * BLOCK_SIZE, archive)
+    return Library(str(tmp_path), "Europe/Paris", Settings(), archive)
