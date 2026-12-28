@@ -2,8 +2,12 @@ from nest_api import NestDoorbellDevice
 from tools import logger, get_video_metadata
 from models import CameraEvent
 
+from gallery.caption import clip_caption
+from gallery.library import Library
+
 from io import BytesIO
-import pytz
+from typing import Optional
+import asyncio
 import datetime
 import json
 import os
@@ -13,14 +17,14 @@ from telegram import Bot, InputMediaVideo
 
 class TelegramEventsSync(object):
 
-    TELEGRAM_TIME_FORMAT = '%H:%M:%S %d/%m/%Y'
     STATE_FILE_PATH = os.getenv("STATE_FILE_PATH", "/data/sent_events.json")
 
-    def __init__(self, telegram_bot_token, telegram_channel_id, timezone, nest_camera_devices) -> None:
+    def __init__(self, telegram_bot_token, telegram_channel_id, timezone, nest_camera_devices, library: Optional[Library] = None) -> None:
         self._telegram_bot = Bot(token=telegram_bot_token)
         self._telegram_channel_id = telegram_channel_id
         self._timezone = timezone
         self._nest_camera_devices = nest_camera_devices
+        self._library = library
 
         # Dict: event_id -> {"message_id": int, "duration_seconds": float, "timestamp": str}
         self._sent_events = self._load_state()
@@ -61,7 +65,8 @@ class TelegramEventsSync(object):
     async def sync_single_nest_camera(self, nest_device: NestDoorbellDevice):
 
         logger.info(f"Syncing: {nest_device.device_id}")
-        all_recent_camera_events: list[CameraEvent] = nest_device.get_events(
+        all_recent_camera_events: list[CameraEvent] = await asyncio.to_thread(
+            nest_device.get_events,
             end_time=datetime.datetime.now(datetime.timezone.utc),
             # Maximum saved events is 3 hours (free plan)
             duration_minutes=3 * 60
@@ -90,18 +95,20 @@ class TelegramEventsSync(object):
 
             logger.debug(
                 f"{'Updating' if is_update else 'Downloading'} camera event: {camera_event_obj}")
-            video_data = nest_device.download_camera_event(camera_event_obj)
+            # In a thread, like the other blocking calls: the web app shares this event loop.
+            video_data = await asyncio.to_thread(
+                nest_device.download_camera_event, camera_event_obj)
             video_io = BytesIO(video_data)
 
-            metadata = get_video_metadata(video_data)
+            metadata = await asyncio.to_thread(get_video_metadata, video_data)
             logger.debug(f"Video metadata: {metadata}")
+            caption = clip_caption(
+                nest_device.device_name, camera_event_obj.start_time, self._timezone)
 
             # Guard against unreliable metadata — skip video, send text alert
             if not metadata["reliable"]:
-                event_local_time = camera_event_obj.start_time.astimezone(
-                    pytz.timezone(self._timezone))
                 warning_msg = (
-                    f"⚠️ {nest_device.device_name} - {event_local_time.strftime(self.TELEGRAM_TIME_FORMAT)}: "
+                    f"⚠️ {caption}: "
                     f"Video skipped (unreliable metadata — dimensions could not be determined)"
                 )
                 logger.warning(warning_msg)
@@ -114,10 +121,6 @@ class TelegramEventsSync(object):
                     )
                 skipped_metadata += 1
                 continue
-
-            event_local_time = camera_event_obj.start_time.astimezone(
-                pytz.timezone(self._timezone))
-            caption = f"{nest_device.device_name} - {event_local_time.strftime(self.TELEGRAM_TIME_FORMAT)}"
 
             if is_update:
                 # Edit existing message with updated (longer) video
@@ -140,6 +143,7 @@ class TelegramEventsSync(object):
                         "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                     }
                     self._save_state()
+                    await self._add_to_library(existing["message_id"], nest_device, camera_event_obj, video_data, metadata)
                     edited += 1
                     logger.info(f"Edited message {existing['message_id']} with updated clip "
                                 f"(duration {existing['duration_seconds']}s -> {new_duration}s)")
@@ -163,6 +167,7 @@ class TelegramEventsSync(object):
                     "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                 }
                 self._save_state()
+                await self._add_to_library(msg.message_id, nest_device, camera_event_obj, video_data, metadata)
                 sent_new += 1
                 logger.debug("Sent clip successfully")
 
@@ -170,6 +175,11 @@ class TelegramEventsSync(object):
             f"[{nest_device.device_id}] Sent new: {sent_new}, edited: {edited}, "
             f"skipped (already sent): {skipped}, skipped (bad metadata): {skipped_metadata}"
         )
+
+    async def _add_to_library(self, message_id, nest_device, camera_event, video_data, metadata):
+        if self._library:
+            await self._library.add(message_id, nest_device.device_name, camera_event.start_time,
+                                    camera_event.duration, video_data, metadata)
 
     async def sync(self):
         logger.info("Syncing all camera devices")

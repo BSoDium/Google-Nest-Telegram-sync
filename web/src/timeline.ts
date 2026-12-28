@@ -1,0 +1,37 @@
+import type { Clip, ClipPage } from './api.ts'
+
+/** A run of consecutive clips, newest first, and whether there are more on either side. */
+export interface Timeline {
+  clips: Clip[]
+  hasOlder: boolean
+  hasNewer: boolean
+}
+
+export const fromPage = (page: ClipPage, hasNewer = false): Timeline => ({
+  clips: page.clips,
+  hasOlder: page.more,
+  hasNewer,
+})
+
+export function addOlder(timeline: Timeline, page: ClipPage): Timeline {
+  return { ...timeline, clips: [...timeline.clips, ...page.clips], hasOlder: page.more }
+}
+
+export function addNewer(timeline: Timeline, page: ClipPage): Timeline {
+  return { ...timeline, clips: [...page.clips, ...timeline.clips], hasNewer: page.more }
+}
+
+/**
+ * Brings in the latest page: new clips, longer versions of known ones, and
+ * deletions. Starts over when so much is new that clips in between are missing.
+ */
+export function refreshLatest(timeline: Timeline, page: ClipPage): Timeline {
+  const oldest = page.clips.at(-1)
+  if (!oldest || !page.more) return fromPage(page)
+  const known = new Set(timeline.clips.map((clip) => clip.id))
+  if (!page.clips.some((clip) => known.has(clip.id))) return fromPage(page)
+  const older = timeline.clips.filter(
+    (clip) => clip.startedAt < oldest.startedAt || (clip.startedAt === oldest.startedAt && clip.id < oldest.id),
+  )
+  return { ...timeline, clips: [...page.clips, ...older], hasOlder: older.length > 0 ? timeline.hasOlder : page.more }
+}

@@ -112,6 +112,28 @@ docker compose logs -f nest-telegram-sync
 # Output will appear in the terminal
 ```
 
+## Web app
+
+An installable web app (PWA) that shows every clip in the channel as one timeline: newest first, grouped by day, playing on from one clip to the next. The videos stay on Telegram. The server only keeps an index, thumbnails, and a cache of recently watched clips.
+
+It is off until `ALLOWED_TAILSCALE_LOGIN` is set, and is meant to be reached through [Tailscale Serve](https://tailscale.com/kb/1242/tailscale-serve), which tells the app who is asking.
+
+| Variable | Purpose |
+| --- | --- |
+| `ALLOWED_TAILSCALE_LOGIN` | Tailscale logins that may open the app, separated by commas. |
+| `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` | From [my.telegram.org](https://my.telegram.org), under "API development tools". Needed to play clips that have left the cache, and to import those sent before the app was set up: bots can't download files over 20 MB through the normal bot API. |
+| `VIDEO_CACHE_GB` | Size of the video cache. Defaults to 5. |
+| `WEB_HOST_PORT` | Port on the host's loopback address. Defaults to 4757. |
+
+```bash
+tailscale serve --bg 4757
+```
+
+> [!WARNING]
+> The app trusts the `Tailscale-User-Login` header, so its port must only be reachable through Tailscale Serve. Don't publish it on another address, and don't use Funnel. `/data/telegram.session` gives access to the bot: treat it like the bot's token.
+
+Clips are matched with the channel at startup and once a day, so a video deleted from Telegram also disappears from the app.
+
 ## Architecture
 
 ### Containerization
@@ -128,6 +150,8 @@ The project uses a multi-stage Docker build with separate production and develop
 - `nest_api.py`: NestDoorbellDevice class for interacting with Nest API endpoints
 - `telegram_sync.py`: TelegramEventsSync class for managing event synchronization and Telegram delivery
 - `models.py`: Pydantic-based models for type-safe data handling (CameraEvent)
+- `gallery/`: The web app's server: clip index, video cache, access to Telegram's client API
+- `web/`: The web app itself (React, Vite, Tailwind CSS)
 - `tools.py`: Utility functions including FFmpeg-based video metadata extraction
 - `requirements.txt`: Python dependencies managed via pip
 
@@ -138,6 +162,13 @@ The repository includes a devcontainer configuration for VS Code development. To
 1. Install the [Dev Containers extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers)
 2. Open the workspace with the Dev Container: `ctrl/cmd + shift + p` → "Dev Containers: Reopen in Container"
 3. The development environment will set up automatically with all dependencies
+
+### Tests
+
+```bash
+pip install -r requirements-dev.txt && pytest
+cd web && npm ci && npm test
+```
 
 ## Credits
 

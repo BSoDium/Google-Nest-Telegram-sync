@@ -1,0 +1,36 @@
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** Formats times where the cameras are, which may not be where the viewer is. */
+export function createClock(timezone: string) {
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' })
+  const time = new Intl.DateTimeFormat(undefined, { timeZone: timezone, hour: '2-digit', minute: '2-digit' })
+  const timeWithSeconds = new Intl.DateTimeFormat(undefined, { timeZone: timezone, hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  const time24 = new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: '2-digit', minute: '2-digit' })
+  return {
+    dayOf: (ms: number) => day.format(ms),
+    time: (ms: number) => time.format(ms),
+    minuteOfDay: (ms: number) => {
+      const [hours, minutes] = time24.format(ms).split(':').map(Number)
+      return hours * 60 + minutes
+    },
+    timeWithSeconds: (ms: number) => timeWithSeconds.format(ms),
+  }
+}
+
+export type Clock = ReturnType<typeof createClock>
+
+export function dayLabel(date: string, today: string): string {
+  const day = Date.parse(date)
+  const daysAgo = Math.round((Date.parse(today) - day) / DAY_MS)
+  if (daysAgo === 0) return 'Today'
+  if (daysAgo === 1) return 'Yesterday'
+  const sameYear = date.slice(0, 4) === today.slice(0, 4)
+  return new Intl.DateTimeFormat(undefined, {
+    timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }),
+  }).format(day)
+}
+
+export function durationLabel(ms: number): string {
+  const seconds = Math.max(1, Math.round(ms / 1000))
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
