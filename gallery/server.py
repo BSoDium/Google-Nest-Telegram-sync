@@ -1,4 +1,5 @@
 import datetime
+from contextlib import contextmanager
 from itertools import groupby
 from pathlib import Path
 from typing import Optional
@@ -105,21 +106,11 @@ def _requested_clip(request: web.Request) -> Clip:
     return clip
 
 
-async def thumbnail(request: web.Request) -> web.StreamResponse:
-    clip = _requested_clip(request)
-    path = request.app[LIBRARY].thumbnail_path(clip.message_id)
-    if not path.exists():
-        raise web.HTTPNotFound(text="no thumbnail")
-    return web.FileResponse(path, headers={"Cache-Control": IMMUTABLE})
-
-
-async def video(request: web.Request) -> web.StreamResponse:
-    clip = _requested_clip(request)
-    library = request.app[LIBRARY]
-    start, stop = _byte_range(request, clip.size)
+@contextmanager
+def _telegram_errors(library: Library, clip: Clip):
+    """Answers with the status that fits when a clip can't be read back."""
     try:
-        # Read before answering, so that a failure still gets a proper status.
-        block = await library.cache.read(clip, start // BLOCK_SIZE)
+        yield
     except ClipDeleted:
         library.forget(clip.message_id)
         raise web.HTTPNotFound(text="deleted from Telegram")
@@ -128,6 +119,27 @@ async def video(request: web.Request) -> web.StreamResponse:
     except Exception as error:
         logger.warning(f"Could not read message {clip.message_id} from Telegram: {error!r}")
         raise web.HTTPBadGateway(text="Telegram did not return the clip")
+
+
+async def thumbnail(request: web.Request) -> web.StreamResponse:
+    clip = _requested_clip(request)
+    library = request.app[LIBRARY]
+    path = library.thumbnail_path(clip.message_id)
+    if not path.exists():
+        with _telegram_errors(library, clip):
+            path = await library.thumbnail(clip)
+    if path is None:
+        raise web.HTTPNotFound(text="no thumbnail")
+    return web.FileResponse(path, headers={"Cache-Control": IMMUTABLE})
+
+
+async def video(request: web.Request) -> web.StreamResponse:
+    clip = _requested_clip(request)
+    library = request.app[LIBRARY]
+    start, stop = _byte_range(request, clip.size)
+    # Read before answering, so that a failure still gets a proper status.
+    with _telegram_errors(library, clip):
+        block = await library.cache.read(clip, start // BLOCK_SIZE)
 
     partial = "Range" in request.headers
     response = web.StreamResponse(status=206 if partial else 200, headers={

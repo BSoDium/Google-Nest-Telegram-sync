@@ -2,6 +2,7 @@ import datetime
 
 import pytest
 
+from gallery import library as library_module
 from gallery.block_cache import BLOCK_SIZE
 from gallery.server import IDENTITY_HEADER, create_app
 from gallery.telegram_archive import ArchiveUnavailable, ClipDeleted
@@ -81,14 +82,36 @@ async def test_a_range_past_the_end(client, library):
     assert response.status == 416
 
 
+async def test_a_missing_thumbnail_is_made_once_without_reading_the_whole_clip(client, library, archive, monkeypatch):
+    video = bytes(BLOCK_SIZE) * 6 + b"index"
+    seen = []
+    monkeypatch.setattr(library_module, "make_thumbnail", lambda parts: seen.append(parts) or b"jpeg")
+    library.store.save(make_clip(1, size=len(video)))
+    archive.videos[1] = video
+    for _ in range(2):
+        response = await client.get("/api/clips/1/thumbnail")
+        assert (response.status, await response.read()) == (200, b"jpeg")
+    assert len(seen) == 1
+    assert {start // BLOCK_SIZE: len(data) for start, data in seen[0].items()} == {
+        0: BLOCK_SIZE, 1: BLOCK_SIZE, 5: BLOCK_SIZE, 6: 5}
+
+
+async def test_a_thumbnail_that_cannot_be_made(client, library, archive, monkeypatch):
+    monkeypatch.setattr(library_module, "make_thumbnail", lambda _parts: None)
+    library.store.save(make_clip(1))
+    archive.videos[1] = VIDEO
+    assert (await client.get("/api/clips/1/thumbnail")).status == 404
+
+
 @pytest.mark.parametrize("error, status", [(ArchiveUnavailable(), 503), (ClipDeleted(), 404), (OSError(), 502)])
-async def test_telegram_failures(client, library, archive, error, status):
+@pytest.mark.parametrize("resource", ["video", "thumbnail"])
+async def test_telegram_failures(client, library, archive, resource, error, status):
     async def fail(*_):
         raise error
 
     archive.read = fail
     library.store.save(make_clip(1))
-    assert (await client.get("/api/clips/1/video")).status == status
+    assert (await client.get(f"/api/clips/1/{resource}")).status == status
     assert (library.store.get(1) is None) == isinstance(error, ClipDeleted)
 
 

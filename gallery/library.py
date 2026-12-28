@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 from typing import Optional
 
-from gallery.block_cache import BlockCache
+from gallery.block_cache import BLOCK_SIZE, BlockCache
 from gallery.caption import parse_caption
 from gallery.clip_store import Clip, ClipStore
 from gallery.telegram_archive import ArchiveUnavailable, TelegramArchive
@@ -13,6 +13,7 @@ from tools import logger
 
 THUMBNAIL_WIDTH = 640
 THUMBNAIL_TIMEOUT_SECONDS = 15
+THUMBNAILS_AT_ONCE = 3
 IMPORT_BATCH = 100
 # Message IDs are also used up by deleted messages, so a gap doesn't mean the channel ends there.
 EMPTY_BATCHES_AT_END = 5
@@ -20,12 +21,17 @@ MAX_REMOVED_SHARE = 0.5
 ALWAYS_REMOVABLE = 10
 
 
-def make_thumbnail(video: bytes) -> Optional[bytes]:
-    """The first frame as a JPEG, or None if it can't be made: a clip is still worth showing without it."""
+def make_thumbnail(parts: dict[int, bytes]) -> Optional[bytes]:
+    """The first frame as a JPEG, or None if it can't be made: a clip is still worth showing without it.
+
+    `parts` holds the video, or enough of it, by position in the file.
+    """
     try:
         # A pipe can't be used as input: the index of these files is at their end.
         with tempfile.NamedTemporaryFile(suffix=".mp4") as source:
-            source.write(video)
+            for position, data in parts.items():
+                source.seek(position)
+                source.write(data)
             source.flush()
             result = subprocess.run(
                 ["ffmpeg", "-v", "error", "-i", source.name, "-frames:v", "1",
@@ -48,6 +54,7 @@ class Library:
         self._thumbnails = root / "thumbnails"
         self._thumbnails.mkdir(exist_ok=True)
         self._archive = archive
+        self._thumbnail_slots = asyncio.Semaphore(THUMBNAILS_AT_ONCE)
 
     @property
     def archive_connected(self) -> bool:
@@ -61,6 +68,21 @@ class Library:
     def thumbnail_path(self, message_id: int) -> Path:
         return self._thumbnails / f"{message_id}.jpg"
 
+    async def thumbnail(self, clip: Clip) -> Optional[Path]:
+        """The clip's thumbnail, made now if Telegram had none, as is the case for larger videos."""
+        path = self.thumbnail_path(clip.message_id)
+        async with self._thumbnail_slots:
+            if path.exists():
+                return path
+            # The first frame is at the start of the file, and the index needed to read it at the end.
+            last = (clip.size - 1) // BLOCK_SIZE
+            parts = {i * BLOCK_SIZE: await self.cache.read(clip, i) for i in sorted({0, 1, last - 1, last}) if 0 <= i <= last}
+            image = await asyncio.to_thread(make_thumbnail, parts)
+            if image is None or self.store.get(clip.message_id) is None:
+                return None
+            path.write_bytes(image)
+        return path
+
     async def add(self, message_id: int, camera: str, start_time: datetime.datetime,
                   duration: datetime.timedelta, video: bytes, metadata: dict) -> None:
         """Records a clip that was just sent. Never raises: the clip is already safe in Telegram."""
@@ -70,7 +92,7 @@ class Library:
                         metadata["width"], metadata["height"])
             self.cache.remove_clip(message_id)
             self.cache.add_clip(clip, video)
-            thumbnail = await asyncio.to_thread(make_thumbnail, video)
+            thumbnail = await asyncio.to_thread(make_thumbnail, {0: video})
             if thumbnail:
                 self.thumbnail_path(message_id).write_bytes(thumbnail)
             self.store.save(clip)

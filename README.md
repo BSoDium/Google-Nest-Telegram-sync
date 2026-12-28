@@ -132,7 +132,7 @@ tailscale serve --bg 4757
 > [!WARNING]
 > The app trusts the `Tailscale-User-Login` header, so its port must only be reachable through Tailscale Serve. Don't publish it on another address, and don't use Funnel. `/data/telegram.session` gives access to the bot: treat it like the bot's token.
 
-Clips are matched with the channel at startup and once a day, so a video deleted from Telegram also disappears from the app.
+Clips are matched with the channel at startup and once a day, so a video deleted from Telegram also disappears from the app. That includes videos removed by the channel's auto-delete timer, if it has one.
 
 ## Architecture
 
