@@ -1,0 +1,42 @@
+import pytest
+
+from gallery.block_cache import BLOCK_SIZE
+from gallery.clip_store import Clip
+from gallery.library import Library
+
+VIDEO = bytes(i * 7 % 251 for i in range(BLOCK_SIZE)) * 2 + b"the end"
+MINUTE_MS = 60_000
+
+
+def make_clip(message_id: int, started_at: int = 0, size: int = len(VIDEO)) -> Clip:
+    return Clip(message_id, "Living Room camera", started_at, 20_000, size, 1920, 1080)
+
+
+class FakeArchive:
+    """Stands in for Telegram: `videos` by message ID, and the messages the channel lists."""
+
+    def __init__(self) -> None:
+        self.videos: dict[int, bytes] = {}
+        self.listed: dict[int, object] = {}
+        self.reads: list[tuple[int, int]] = []
+        self.connected = True
+
+    async def read(self, clip, offset, length):
+        self.reads.append((clip.message_id, offset))
+        return self.videos[clip.message_id][offset:offset + length]
+
+    async def messages(self, ids):
+        return {i: self.listed[i] for i in ids if i in self.listed}
+
+    async def thumbnail(self, _message):
+        return b"jpeg"
+
+
+@pytest.fixture
+def archive():
+    return FakeArchive()
+
+
+@pytest.fixture
+def library(tmp_path, archive):
+    return Library(str(tmp_path), "Europe/Paris", 100 * BLOCK_SIZE, archive)

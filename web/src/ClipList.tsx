@@ -1,0 +1,82 @@
+import { useEffect, useMemo, useRef } from 'react'
+import type { Clip, Overview } from './api.ts'
+import { ClipRow } from './ClipRow.tsx'
+import { DayStrip } from './DayStrip.tsx'
+import { dayLabel, type Clock } from './time.ts'
+import type { Timeline } from './timeline.ts'
+
+const LOAD_AHEAD = '1200px'
+
+interface Props {
+  timeline: Timeline
+  overview: Overview
+  clock: Clock
+  selected: Clip | undefined
+  failed: boolean
+  onSelect: (clip: Clip) => void
+  onOlder: () => Promise<unknown>
+  onNewer: () => Promise<unknown>
+}
+
+export function ClipList({ timeline, overview, clock, selected, failed, onSelect, onOlder, onNewer }: Props) {
+  const { clips, hasOlder, hasNewer } = timeline
+  const end = useRef<HTMLDivElement>(null)
+  const today = clock.dayOf(Date.now())
+  const showCamera = useMemo(() => new Set(clips.map((clip) => clip.camera)).size > 1, [clips])
+  const days = useMemo(() => {
+    const groups = new Map<string, Clip[]>()
+    for (const clip of clips) {
+      const day = clock.dayOf(clip.startedAt)
+      groups.set(day, [...(groups.get(day) ?? []), clip])
+    }
+    return [...groups]
+  }, [clips, clock])
+
+  // Observed again after each page: an end that stays in view would not report itself twice.
+  useEffect(() => {
+    if (!hasOlder || failed || !end.current) return
+    const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && void onOlder(), {
+      root: end.current.closest('[data-scroller]'),
+      rootMargin: LOAD_AHEAD,
+    })
+    observer.observe(end.current)
+    return () => observer.disconnect()
+  }, [clips, hasOlder, failed, onOlder])
+
+  return (
+    <>
+      {hasNewer && (
+        <button type="button" onClick={() => void onNewer()} className="mx-4 my-2 rounded-lg bg-surface px-4 py-2 text-sm font-medium">
+          Show newer clips
+        </button>
+      )}
+      {days.map(([date, dayClips]) => {
+        const minutes = overview.days.find((day) => day.date === date)?.minutes ?? []
+        const active = selected && clock.dayOf(selected.startedAt) === date ? clock.minuteOfDay(selected.startedAt) : undefined
+        return (
+          <section key={date} aria-label={dayLabel(date, today)}>
+            <header className="sticky top-0 z-10 bg-background px-4 pt-3 pb-2">
+              <div className="mb-1.5 flex items-baseline justify-between gap-4">
+                <h2 className="font-semibold">{dayLabel(date, today)}</h2>
+                <p className="text-sm text-muted tabular-nums">{minutes.length === 1 ? '1 clip' : `${minutes.length} clips`}</p>
+              </div>
+              <DayStrip minutes={minutes} activeMinute={active} />
+            </header>
+            <ul>
+              {dayClips.map((clip) => (
+                <ClipRow key={`${clip.id}-${clip.version}`} clip={clip} clock={clock} showCamera={showCamera} selected={clip.id === selected?.id} onSelect={onSelect} />
+              ))}
+            </ul>
+          </section>
+        )
+      })}
+      <div ref={end} className="px-4 py-6 text-center text-sm text-muted">
+        {!hasOlder ? 'That is everything on Telegram.' : failed ? (
+          <button type="button" onClick={() => void onOlder()} className="font-medium text-foreground underline underline-offset-4">
+            Could not load older clips. Try again
+          </button>
+        ) : 'Loading older clips…'}
+      </div>
+    </>
+  )
+}

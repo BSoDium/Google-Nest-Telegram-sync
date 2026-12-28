@@ -1,3 +1,12 @@
+### Web app
+FROM node:24-slim AS web-build
+
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web/ ./
+RUN npm run build
+
 ### Base stage: shared between production and development
 FROM python:3.13-slim AS base
 
@@ -28,6 +37,7 @@ CMD ["sleep", "infinity"]
 FROM base AS production
 
 COPY . .
+COPY --from=web-build /web/dist ./web/dist
 
 ENV PYTHONUNBUFFERED=1
 

@@ -1,0 +1,31 @@
+import { expect, test } from 'vitest'
+import type { Clip, ClipPage } from './api.ts'
+import { addNewer, addOlder, fromPage, refreshLatest } from './timeline.ts'
+
+const clip = (id: number, durationMs = 1000): Clip => ({ id, camera: 'Cam', startedAt: id * 1000, durationMs, size: 1, version: `${durationMs}`, cursor: `${id}` })
+const page = (ids: number[], more: boolean): ClipPage => ({ clips: ids.map((id) => clip(id)), more })
+const ids = (timeline: { clips: Clip[] }) => timeline.clips.map(({ id }) => id)
+
+test('pages join on both sides', () => {
+  const middle = fromPage(page([6, 5], true), true)
+  const wider = addNewer(addOlder(middle, page([4, 3], false)), page([8, 7], false))
+  expect(ids(wider)).toEqual([8, 7, 6, 5, 4, 3])
+  expect(wider).toMatchObject({ hasOlder: false, hasNewer: false })
+})
+
+test('a refresh adds new clips, updates grown ones, drops deleted ones and keeps older ones', () => {
+  const current = fromPage(page([6, 5, 4, 3, 2], true))
+  const next = refreshLatest(current, { clips: [clip(7), clip(6, 9000), clip(4)], more: true })
+  expect(ids(next)).toEqual([7, 6, 4, 3, 2])
+  expect(next.clips[1].durationMs).toBe(9000)
+  expect(next.hasOlder).toBe(true)
+})
+
+test('a refresh starts over rather than leaving a hole', () => {
+  expect(refreshLatest(fromPage(page([3, 2, 1], false)), page([9, 8, 7], true))).toEqual({ clips: page([9, 8, 7], true).clips, hasOlder: true, hasNewer: false })
+})
+
+test('a refresh that holds every clip replaces the list', () => {
+  expect(ids(refreshLatest(fromPage(page([3, 2, 1], false)), page([3], false)))).toEqual([3])
+  expect(ids(refreshLatest(fromPage(page([3], false)), page([], false)))).toEqual([])
+})

@@ -5,6 +5,7 @@ load_dotenv()  # take environment variables from .env.
 from tools import logger
 from google_auth_wrapper import GoogleConnection
 from telegram_sync import TelegramEventsSync
+from gallery.service import start_gallery
 
 import os
 import datetime
@@ -35,11 +36,14 @@ async def main():
     nest_camera_devices = google_connection.get_nest_camera_devices()
     logger.info(f"Found {len(nest_camera_devices)} Camera Device{'s' if len(nest_camera_devices) > 1 else ''}")
 
+    library, _gallery = await start_gallery(TELEGRAM_BOT_TOKEN, TELEGRAM_CHANNEL_ID, TIMEZONE)
+
     tes = TelegramEventsSync(
         telegram_bot_token=TELEGRAM_BOT_TOKEN, 
         telegram_channel_id=TELEGRAM_CHANNEL_ID, 
         timezone=TIMEZONE,
-        nest_camera_devices=nest_camera_devices
+        nest_camera_devices=nest_camera_devices,
+        library=library
     )
 
     logger.info("Initialized a Telegram Syncer")

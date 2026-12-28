@@ -7,3 +7,7 @@ __pycache__
 *.pyc
 LICENSE
 README.md
+compose*.yml
+tests
+web/node_modules
+web/dist
