@@ -150,7 +150,7 @@ export function App() {
     <>
       <PageBehind {...behind} className="flex h-dvh flex-col pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] wide:flex-row lg:gap-8 lg:pl-8">
         <h1 className="sr-only">Clips</h1>
-        <div className="flex shrink-0 flex-col px-4 pt-3 wide:min-w-0 wide:flex-1 lg:px-0 lg:pt-0">
+        <div className="flex shrink-0 flex-col px-3 pt-3 wide:min-w-0 wide:flex-1 lg:px-0 lg:pt-0">
           {isDesktop && (
             // Above the player, which the menu grows over.
             <div className="relative z-10 flex h-18 shrink-0 items-end justify-between gap-4">

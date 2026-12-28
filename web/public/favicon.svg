@@ -4,16 +4,15 @@
       <stop offset="0" stop-color="#ff7d52" />
       <stop offset="1" stop-color="#cf2f17" />
     </linearGradient>
-    <clipPath id="upper"><path d="M0 0h512v222H0z" /></clipPath>
-    <clipPath id="lower"><path d="M0 222h512v290H0z" /></clipPath>
-    <path id="play" d="M224 166v112l95-56z" stroke-width="22" stroke-linejoin="round" />
+    <mask id="play" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <path fill="#fff" d="M0 0h512v512H0z" />
+      <path d="M236 198v60l50-30z" stroke="#000" stroke-width="24" stroke-linejoin="round" />
+    </mask>
   </defs>
   <rect width="512" height="512" rx="116" fill="url(#light)" />
-  <!-- A camera on its stand. All of it is inside the circle that launchers never crop. -->
-  <g fill="none" stroke="#fff" stroke-width="28" stroke-linecap="round">
-    <circle cx="256" cy="222" r="122" />
-    <path d="M256 344v52M178 402h156" />
+  <!-- A camera on its stand, centred. Without the scale it has the size that Android asks for on an icon it crops. -->
+  <g id="mark" transform="translate(256 256) scale(1.3) translate(-256 -256)" fill="#fff">
+    <path opacity=".6" d="M244 300h24v50h40a12 12 0 0 1 0 24H204a12 12 0 0 1 0-24h40z" />
+    <circle cx="256" cy="228" r="90" mask="url(#play)" />
   </g>
-  <use href="#play" clip-path="url(#upper)" fill="#fff" stroke="#fff" />
-  <g opacity=".6"><use href="#play" clip-path="url(#lower)" fill="#fff" stroke="#fff" /></g>
 </svg>

@@ -48,11 +48,23 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function Status({ ok, children }: { ok: boolean; children: ReactNode }) {
+const BADGES = {
+  good: 'bg-foreground text-background',
+  waiting: 'bg-foreground/8',
+  bad: 'bg-destructive/10 text-destructive dark:bg-destructive/20',
+}
+
+function Badge({ tone, children }: { tone: keyof typeof BADGES; children: ReactNode }) {
+  return <span className={`inline-flex h-5 items-center rounded-full px-2 text-xs font-medium whitespace-nowrap ${BADGES[tone]}`}>{children}</span>
+}
+
+function CameraStatus({ syncAge }: { syncAge: number | null }) {
+  if (syncAge === null) return <Badge tone="waiting">Connecting</Badge>
+  const late = syncAge >= SYNC_LATE_MS
   return (
-    <span className="inline-flex items-center gap-2">
-      <span aria-hidden className={`size-2 rounded-full ${ok ? 'bg-active' : 'bg-destructive'}`} />
-      {children}
+    <span className="flex items-center justify-end gap-2">
+      <span className="text-xs text-muted">{agoLabel(syncAge)}</span>
+      <Badge tone={late ? 'bad' : 'good'}>{late ? 'Not responding' : 'Connected'}</Badge>
     </span>
   )
 }
@@ -96,10 +108,10 @@ export function ProfileMenu({ me, floating }: { me: Me; floating: boolean }) {
       <dl className="flex flex-col gap-2 border-t border-line pt-4 text-sm">
         {user.tailnet && <Row label="Tailnet">{user.tailnet}</Row>}
         <Row label="Telegram">
-          <Status ok={me.archiveConnected}>{me.archiveConnected ? 'Connected' : 'Not connected'}</Status>
+          <Badge tone={me.archiveConnected ? 'good' : 'bad'}>{me.archiveConnected ? 'Connected' : 'Offline'}</Badge>
         </Row>
-        <Row label="Camera last checked">
-          {syncAge === null ? 'Not yet' : <Status ok={syncAge < SYNC_LATE_MS}>{agoLabel(syncAge)}</Status>}
+        <Row label="Camera">
+          <CameraStatus syncAge={syncAge} />
         </Row>
         <Row label="Saved clips">{me.clips.toLocaleString()}</Row>
         <Row label="Size on Telegram">{sizeLabel(me.clipBytes)}</Row>

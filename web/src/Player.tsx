@@ -71,7 +71,7 @@ export function Player({ clip, clock, autoPlay, covered, archiveConnected, onNew
           )}
         </AnimatePresence>
       </div>
-      <div className="flex items-center gap-1 py-2 lg:py-4">
+      <div className="flex items-center gap-1 px-1 py-2 lg:px-0 lg:py-4">
         <div className="min-w-0 flex-1">
           <CrossFade phase={String(clip.id)}>
             <p className="text-lg font-semibold tabular-nums lg:text-2xl">{clock.timeWithSeconds(clip.startedAt)}</p>
