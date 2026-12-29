@@ -24,7 +24,7 @@ export function DayStrip({ minutes, activeMinute }: { minutes: number[]; activeM
             exit={{ scaleY: 0, opacity: 0, transition: FADE_OUT }}
             className="absolute inset-0"
           >
-            <span className="absolute inset-y-0 left-0 w-[3px] rounded-full bg-tally" />
+            <span className="absolute inset-y-0 left-0 w-[3px] rounded-full bg-brand" />
           </motion.span>
         )}
       </AnimatePresence>

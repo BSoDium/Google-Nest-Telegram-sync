@@ -32,7 +32,7 @@ export function useMe(): Me | undefined {
 function Avatar({ user, large }: { user: User; large: boolean }) {
   const [failed, setFailed] = useState(false)
   return (
-    <span className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-tally font-semibold text-white ${large ? 'size-13' : 'size-10 text-sm'}`}>
+    <span className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand-strong font-semibold text-white ${large ? 'size-13' : 'size-10 text-sm'}`}>
       {user.pictureUrl && !failed ? (
         <img src={user.pictureUrl} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="size-full object-cover" />
       ) : (
