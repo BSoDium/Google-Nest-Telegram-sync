@@ -9,9 +9,9 @@ import { Reveal } from '@/components/Reveal'
 import { SegmentedChoice } from '@/components/SegmentedChoice'
 import { StorageSlider } from '@/components/StorageSlider'
 import { getGlassEngine } from '@/components/liquid-glass/engine'
-import { GlassActionButton } from '@/components/liquid-glass/glass-action-button'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { chooseGlassLook, testGlassSpeed, useGlassState } from '@/lib/solidGlass'
+import { useRequestedValue } from '@/lib/useRequestedValue'
 import { changeSettings, clearCache, type Quality, type SettingChanges, type Settings } from './api.ts'
 import { DeleteDialog, type Deletion } from './DeleteDialog.tsx'
 import { SectionPage } from './SectionPage.tsx'
@@ -44,12 +44,22 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function ClearButton({ solid, disabled, onClear }: { solid: boolean; disabled: boolean; onClear: () => Promise<void> }) {
-  if (solid) return <button type="button" disabled={disabled} onClick={() => void onClear().catch(() => undefined)} className={PILL_BUTTON}>Clear</button>
+function ClearButton({ disabled, onClear }: { disabled: boolean; onClear: () => Promise<void> }) {
+  const [clearing, setClearing] = useState(false)
   return (
-    <GlassActionButton size="sm" icon={<Trash2 />} pendingLabel="Clearing" successLabel="Cleared" errorLabel="Try again" resetAfter={1600} disabled={disabled} onAction={onClear}>
-      Clear
-    </GlassActionButton>
+    <button
+      type="button"
+      disabled={disabled || clearing}
+      onClick={() => {
+        setClearing(true)
+        // A failure has been reported by then.
+        void onClear().catch(() => undefined).finally(() => setClearing(false))
+      }}
+      className={`${PILL_BUTTON} inline-flex items-center gap-1.5`}
+    >
+      <Trash2 aria-hidden className="size-4" />
+      {clearing ? 'Clearing…' : 'Clear'}
+    </button>
   )
 }
 
@@ -88,11 +98,13 @@ export function SettingsPage({ server, playNext, onPlayNextChange, onBack, onCli
   }
 
   const save = (changes: SettingChanges) =>
-    void run(async () => {
+    run(async () => {
       const answer = await changeSettings(changes)
       if ('deletes' in answer) setDeletion({ keepDays: changes.keepDays ?? null, deletes: answer.deletes })
       else server.replace(answer)
     }).catch(() => undefined).finally(() => setDraftGb(undefined))
+
+  const quality = useRequestedValue(settings.quality, (next) => save({ quality: next }))
 
   const deleteClips = ({ keepDays, deletes }: Deletion) =>
     run(async () => {
@@ -149,14 +161,14 @@ export function SettingsPage({ server, playNext, onPlayNextChange, onBack, onCli
                     </FieldNote>
                   </Reveal>
                 </Row>
-                <Row title="Quality of new clips" description={<CrossFade phase={settings.quality}>{QUALITY_NOTES[settings.quality]}</CrossFade>}>
+                <Row title="Quality of new clips" description={<CrossFade phase={quality.shown}>{QUALITY_NOTES[quality.shown]}</CrossFade>}>
                   <SegmentedChoice
                     label="Quality of new clips"
-                    value={settings.quality}
+                    value={quality.shown}
                     options={[{ value: 'original', label: 'Original' }, { value: '1080p', label: '1080p' }, { value: '720p', label: '720p' }]}
-                    disabled={saving || waiting}
+                    disabled={waiting}
                     className="-mx-2 mt-3 w-[calc(100%+1rem)]"
-                    onValueChange={(value) => save({ quality: value as Quality })}
+                    onValueChange={(value) => void quality.request(value as Quality)}
                   />
                 </Row>
               </Group>
@@ -202,7 +214,7 @@ export function SettingsPage({ server, playNext, onPlayNextChange, onBack, onCli
                 <Row
                   title={`${sizeLabel(settings.cacheBytes)} in use`}
                   description="Clearing this deletes no clips. They stay on Telegram."
-                  control={<ClearButton solid={glass.look === 'solid'} disabled={waiting || settings.cacheBytes === 0} onClear={() => run(async () => server.replace(await clearCache()))} />}
+                  control={<ClearButton disabled={waiting || settings.cacheBytes === 0} onClear={() => run(async () => server.replace(await clearCache()))} />}
                 />
               </Group>
           </div>
