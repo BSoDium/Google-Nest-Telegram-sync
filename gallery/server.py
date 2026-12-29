@@ -11,6 +11,7 @@ import pytz
 from aiohttp import web
 
 from gallery.block_cache import BLOCK_SIZE
+from gallery.camera_switch import CameraOffline, CameraSwitch, SwitchFailed
 from gallery.clip_store import Clip
 from gallery.identity import IDENTITY_HEADER, signed_in_user
 from gallery.library import Library, NotDeleted
@@ -55,6 +56,7 @@ SETTING_NAMES = {"keepDays": "keep_days", "quality": "quality", "cacheGb": "cach
 LIBRARY = web.AppKey("library", Library)
 BACKGROUND = web.AppKey("background", set)
 LIVE = web.AppKey("live", LiveView)
+SWITCH = web.AppKey("switch", CameraSwitch)
 
 
 def _may_come_from_its_site(request: web.Request) -> bool:
@@ -426,6 +428,40 @@ def _live_view(field: str, act: Callable[[LiveView, str], Awaitable[dict]]):
     return handler
 
 
+async def read_camera(request: web.Request) -> web.Response:
+    """Whether the camera is on, and whether that can be changed here. `state` is null if it isn't known."""
+    switch = request.app.get(SWITCH)
+    state = None
+    if switch:
+        try:
+            state = await switch.state()
+        except Exception as error:
+            logger.warning(f"Could not read whether the camera is on: {error!r}")
+    return web.json_response({"state": state, "canSwitch": switch is not None}, headers={"Cache-Control": "no-store"})
+
+
+async def switch_camera(request: web.Request) -> web.Response:
+    """Answers once the camera has followed."""
+    switch = request.app.get(SWITCH)
+    if switch is None:
+        return _live_error(409, "not-set-up")
+    try:
+        on = (await request.json())["on"]
+    except (ValueError, KeyError, TypeError):
+        on = None
+    if not isinstance(on, bool):
+        raise web.HTTPBadRequest(text="on is missing")
+    logger.info(f"{request.headers[IDENTITY_HEADER]} asked for the camera to be {'on' if on else 'off'}")
+    try:
+        state = await switch.turn(on)
+    except CameraOffline:
+        return _live_error(409, "offline")
+    except SwitchFailed as error:
+        logger.warning(f"The camera was not switched: {error}")
+        return _live_error(424, "failed")
+    return web.json_response({"state": state, "canSwitch": True}, headers={"Cache-Control": "no-store"})
+
+
 def _run_in_background(app: web.Application, work) -> None:
     async def run() -> None:
         try:
@@ -438,11 +474,14 @@ def _run_in_background(app: web.Application, work) -> None:
     task.add_done_callback(app[BACKGROUND].discard)
 
 
-def create_app(library: Library, allowed_logins: list[str], web_dir: str, live: Optional[LiveView] = None) -> web.Application:
+def create_app(library: Library, allowed_logins: list[str], web_dir: str, live: Optional[LiveView] = None,
+               switch: Optional[CameraSwitch] = None) -> web.Application:
     app = web.Application(middlewares=[_identity_check(frozenset(login.lower() for login in allowed_logins))])
     app.on_response_prepare.append(_add_security_headers)
     app[LIBRARY] = library
     app[BACKGROUND] = set()
+    if switch:
+        app[SWITCH] = switch
     if live:
         app[LIVE] = live
 
@@ -459,6 +498,8 @@ def create_app(library: Library, allowed_logins: list[str], web_dir: str, live: 
         web.post("/api/live", _live_view("offer", LiveView.start)),
         web.post("/api/live/extend", _live_view("session", LiveView.extend)),
         web.post("/api/live/stop", _live_view("session", LiveView.stop)),
+        web.get("/api/camera", read_camera),
+        web.put("/api/camera", switch_camera),
         web.delete("/api/device-cache", forget_footage),
         web.get("/api/bookmarks", list_bookmarks),
         web.delete(r"/api/clips/{id:\d{1,15}}", delete_clip),

@@ -1,22 +1,43 @@
-import { KeyRound, Maximize, TriangleAlert, Unplug, VideoOff, Volume2, VolumeX } from 'lucide-react'
+import { KeyRound, Maximize, Power, TriangleAlert, Unplug, VideoOff, Volume2, VolumeX, WifiOff } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CrossFade } from '@/components/CrossFade'
 import { GlassButtonGroup, GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group'
 import { useSolidGlass } from '@/lib/solidGlass'
-import type { LiveProblem } from './api.ts'
+import { cn } from '@/lib/utils'
+import type { Camera, LiveProblem } from './api.ts'
+import { CameraDialog } from './CameraDialog.tsx'
 import { FactList } from './ClipFacts.tsx'
 import { FADE_IN, FADE_OUT } from './motion.ts'
 import { SOLID_BAR, SOLID_ITEM } from './Player.tsx'
 import { SectionPage } from './SectionPage.tsx'
+import { useCameraSwitch } from './useCameraSwitch.ts'
 import { useLandscapeFullScreen } from './useLandscapeFullScreen.ts'
 import { useLiveView } from './useLiveView.ts'
 
-const PROBLEMS: Record<LiveProblem, { icon: ReactNode; title: string; description: string }> = {
+interface Notice {
+  icon: ReactNode
+  title: string
+  description: string
+}
+
+const PROBLEMS: Record<LiveProblem, Notice> = {
   'camera-unavailable': { icon: <VideoOff />, title: 'The camera is off or offline', description: 'Turn it on in Google Home to watch live.' },
   'access-expired': { icon: <KeyRound />, title: 'Google needs you to sign in again', description: 'Give Clips access to the camera again, then put the new token on the server.' },
   'not-set-up': { icon: <Unplug />, title: 'Live view is not set up', description: 'The README says which Google credentials the server needs.' },
   failed: { icon: <TriangleAlert />, title: 'The live view did not start', description: 'Something went wrong on the way to the camera.' },
+}
+
+const CAMERA_OFF: Notice = { icon: <VideoOff />, title: 'The camera is off', description: 'Nothing is recorded until it is turned on.' }
+const CAMERA_WAKING: Notice = { icon: <VideoOff />, title: 'The camera is not ready yet', description: 'Google says that it is on. Try again in a moment.' }
+const CAMERA_OFFLINE: Notice = { icon: <WifiOff />, title: 'The camera is offline', description: 'Check that it has power and Wi-Fi.' }
+
+/** Google's live view doesn't tell off from offline, but the camera's state does. */
+function noticeFor(problem: LiveProblem, camera: Camera): Notice {
+  if (problem !== 'camera-unavailable') return PROBLEMS[problem]
+  if (camera.state === 'offline') return CAMERA_OFFLINE
+  if (camera.state === 'on') return CAMERA_WAKING
+  return camera.state === 'off' && camera.canSwitch ? CAMERA_OFF : PROBLEMS[problem]
 }
 
 /** iPhones only let the video itself fill the screen, and by another name. */
@@ -38,12 +59,16 @@ interface LiveViewProps {
 /** The live picture with what is known about it below. Whatever happens, it keeps its place: waiting and problems are shown where the picture would be. */
 export function LiveView({ facts, onAirChange }: LiveViewProps) {
   const video = useRef<HTMLVideoElement>(null)
-  const { state, start } = useLiveView(video)
+  const { state, start, halt } = useLiveView(video)
+  const { camera, turning, warming, turn } = useCameraSwitch(state, start, halt)
+  /** What is being asked about: on or off. */
+  const [asking, setAsking] = useState<boolean>()
   // Browsers only play by themselves without sound.
   const [muted, setMuted] = useState(true)
   useLandscapeFullScreen(video)
   const playing = state.phase === 'playing'
-  const problem = state.phase !== 'playing' ? state.problem : undefined
+  const problem = state.phase !== 'playing' && !warming ? state.problem : undefined
+  const notice = problem && noticeFor(problem, camera)
   const [resolution, setResolution] = useState<string>()
 
   useEffect(() => {
@@ -57,8 +82,12 @@ export function LiveView({ facts, onAirChange }: LiveViewProps) {
         <video ref={video} muted={muted} playsInline onResize={({ currentTarget: { videoWidth, videoHeight } }) => setResolution(videoWidth ? `${videoWidth} × ${videoHeight}` : undefined)} aria-label="Live view" data-playing={playing || undefined} className="size-full bg-black opacity-0 transition-opacity duration-(--calm) data-playing:opacity-100" />
         <AnimatePresence initial={false}>
           {!playing && (
-            <motion.div key={problem ?? 'connecting'} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: FADE_IN }} exit={{ opacity: 0, transition: FADE_OUT }} className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center text-balance">
-              {problem ? <LiveNotice {...PROBLEMS[problem]} retrying={state.phase === 'connecting'} onRetry={start} /> : <Connecting />}
+            <motion.div key={notice?.title ?? 'connecting'} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: FADE_IN }} exit={{ opacity: 0, transition: FADE_OUT }} className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center text-balance">
+              {notice ? (
+                <LiveNotice {...notice} retrying={state.phase === 'connecting'} onRetry={start} turningOn={turning === true} onTurnOn={notice === CAMERA_OFF ? () => setAsking(true) : undefined} />
+              ) : (
+                <Connecting />
+              )}
             </motion.div>
           )}
         </AnimatePresence>
@@ -69,13 +98,14 @@ export function LiveView({ facts, onAirChange }: LiveViewProps) {
             <p className="truncate text-lg font-semibold lg:text-xl">{playing ? state.camera : 'Live view'}</p>
             <p className="flex items-center gap-1.5 text-sm text-muted">
               {playing && !onAirChange && <span aria-hidden className="size-2 rounded-full bg-tally" />}
-              {playing ? (onAirChange ? 'Happening now' : 'Live') : problem ? 'Tries again when you come back' : 'Connecting'}
+              {turning === false ? 'Turning off…' : playing ? (onAirChange ? 'Happening now' : 'Live') : problem ? 'Not connected' : 'Connecting'}
             </p>
           </CrossFade>
         </div>
         {facts && <FactList facts={[...facts, ['Resolution', (playing && resolution) || '–']]} />}
-        <LiveActions muted={muted} disabled={!playing} onMutedChange={setMuted} onFillScreen={() => fillScreen(video.current)} />
+        <LiveActions muted={muted} disabled={!playing} onMutedChange={setMuted} onFillScreen={() => fillScreen(video.current)} camera={camera} turning={turning !== undefined} onTurn={setAsking} />
       </div>
+      <CameraDialog asking={asking} onClose={() => setAsking(undefined)} onConfirm={(on) => void turn(on)} />
     </div>
   )
 }
@@ -95,7 +125,17 @@ function Connecting() {
   )
 }
 
-function LiveNotice({ icon, title, description, retrying, onRetry }: (typeof PROBLEMS)[LiveProblem] & { retrying: boolean; onRetry: () => void }) {
+const NOTICE_BUTTON = 'press h-9 min-w-28 rounded-full px-4 text-sm font-semibold disabled:opacity-70'
+
+interface LiveNoticeProps extends Notice {
+  retrying: boolean
+  onRetry: () => void
+  turningOn: boolean
+  /** Undefined where the camera can't be turned on from here. */
+  onTurnOn: (() => void) | undefined
+}
+
+function LiveNotice({ icon, title, description, retrying, onRetry, turningOn, onTurnOn }: LiveNoticeProps) {
   return (
     <>
       <div role="alert" className="flex max-w-sm flex-col items-center">
@@ -103,9 +143,16 @@ function LiveNotice({ icon, title, description, retrying, onRetry }: (typeof PRO
         <p className="font-semibold">{title}</p>
         <p className="mt-0.5 text-sm text-white/70">{description}</p>
       </div>
-      <button type="button" disabled={retrying} onClick={onRetry} className="press mt-3 h-9 min-w-28 rounded-full bg-white/15 px-4 text-sm font-semibold hover:bg-white/22 disabled:opacity-70">
-        {retrying ? 'Checking…' : 'Try again'}
-      </button>
+      <div className="mt-3 flex gap-2">
+        <button type="button" disabled={retrying || turningOn} onClick={onRetry} className={cn(NOTICE_BUTTON, 'bg-white/15 hover:bg-white/22')}>
+          {retrying ? 'Checking…' : 'Try again'}
+        </button>
+        {onTurnOn && (
+          <button type="button" disabled={turningOn} onClick={onTurnOn} className={cn(NOTICE_BUTTON, 'bg-white text-black hover:bg-white/85')}>
+            {turningOn ? 'Turning on…' : 'Turn on'}
+          </button>
+        )}
+      </div>
     </>
   )
 }
@@ -126,18 +173,27 @@ interface LiveActionsProps {
   disabled: boolean
   onMutedChange: (muted: boolean) => void
   onFillScreen: () => void
+  camera: Camera
+  turning: boolean
+  /** Asks before it does anything. */
+  onTurn: (on: boolean) => void
 }
 
-function LiveActions({ muted, disabled, onMutedChange, onFillScreen }: LiveActionsProps) {
+function LiveActions({ muted, disabled, onMutedChange, onFillScreen, camera, turning, onTurn }: LiveActionsProps) {
   const solid = useSolidGlass()
   const soundLabel = muted ? 'Turn sound on' : 'Turn sound off'
   const sound = { 'aria-label': soundLabel, title: soundLabel, disabled, onClick: () => onMutedChange(!muted) }
   const screen = { 'aria-label': 'Full screen', title: 'Full screen', disabled, onClick: onFillScreen }
+  const on = camera.state === 'on'
+  const powerLabel = on ? 'Turn the camera off' : 'Turn the camera on'
+  const power = camera.canSwitch && { 'aria-label': powerLabel, title: powerLabel, disabled: turning || (!on && camera.state !== 'off'), onClick: () => onTurn(!on) }
+  const powerIcon = <Power aria-hidden className="size-4.5" />
   const soundIcon = muted ? <VolumeX aria-hidden className="size-5" /> : <Volume2 aria-hidden className="size-5" />
   const screenIcon = <Maximize aria-hidden className="size-4.5" />
   if (solid) {
     return (
       <div role="group" aria-label="Live view" className={SOLID_BAR}>
+        {power && <button type="button" {...power} className={SOLID_ITEM}>{powerIcon}</button>}
         <button type="button" {...sound} className={SOLID_ITEM}>{soundIcon}</button>
         <button type="button" {...screen} className={SOLID_ITEM}>{screenIcon}</button>
       </div>
@@ -145,6 +201,7 @@ function LiveActions({ muted, disabled, onMutedChange, onFillScreen }: LiveActio
   }
   return (
     <GlassButtonGroup size="lg" aria-label="Live view">
+      {power && <GlassButtonGroupItem {...power} className="w-11 px-0!">{powerIcon}</GlassButtonGroupItem>}
       <GlassButtonGroupItem {...sound} className="w-11 px-0! [&_svg]:size-5!">{soundIcon}</GlassButtonGroupItem>
       <GlassButtonGroupItem {...screen} className="w-11 px-0!">{screenIcon}</GlassButtonGroupItem>
     </GlassButtonGroup>

@@ -58,7 +58,7 @@ async def main():
 
     nest_camera_devices = find_cameras()
 
-    library, _gallery = await start_gallery(TELEGRAM_BOT_TOKEN, TELEGRAM_CHANNEL_ID, TIMEZONE)
+    library, _gallery = await start_gallery(TELEGRAM_BOT_TOKEN, TELEGRAM_CHANNEL_ID, TIMEZONE, nest_camera_devices)
 
     tes = TelegramEventsSync(
         telegram_bot_token=TELEGRAM_BOT_TOKEN, 

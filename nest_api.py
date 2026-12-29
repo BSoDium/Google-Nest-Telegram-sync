@@ -49,6 +49,9 @@ class NestDoorbellDevice(object):
         """"on", "off" or "offline", or None if Google doesn't say."""
         return self._connection.get_camera_state(self._home_id)
 
+    def switch(self, on: bool) -> None:
+        self._connection.switch_camera(self._home_id, on)
+
     def get_events(self, end_time: datetime.datetime, duration_minutes: int):
         start_time = end_time - datetime.timedelta(minutes=duration_minutes)
         params = {

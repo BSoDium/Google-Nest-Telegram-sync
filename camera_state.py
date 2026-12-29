@@ -1,9 +1,11 @@
-"""Reads whether a camera is on, the way the Google Home app does."""
+"""Reads whether a camera is on, and switches it, the way the Google Home app does."""
 from typing import Any, Optional
 
 import requests
 
-STATE_URL = "https://googlehomefoyer-pa.googleapis.com/$rpc/google.internal.home.foyer.v1.HomeControlService/GetTraits"
+SERVICES_URL = "https://googlehomefoyer-pa.googleapis.com/$rpc/google.internal.home.foyer.v1."
+STATE_URL = SERVICES_URL + "HomeControlService/GetTraits"
+SWITCH_URL = SERVICES_URL + "CameraService/UpdateCameraProperty"
 TIMEOUT_SECONDS = 20
 ON, OFF, OFFLINE = "on", "off", "offline"
 # Where a value has its true or false. The other places are for numbers, texts and so on.
@@ -12,10 +14,20 @@ BOOLEAN = 3
 
 def read_camera_state(token: str, home_id: str) -> Optional[str]:
     """None if Google answered without saying. `home_id` is the camera's ID in Google Home."""
-    response = requests.post(STATE_URL, json=[[[home_id]]], timeout=TIMEOUT_SECONDS, headers={
+    return parse_camera_state(_ask(STATE_URL, token, [[[home_id]]]).json(), home_id)
+
+
+def switch_camera(token: str, home_id: str, on: bool) -> None:
+    """Google answers before the camera has followed, and says nothing about whether it will."""
+    # By position: the camera, nothing, and its properties, of which the first is whether it is on.
+    _ask(SWITCH_URL, token, [home_id, None, [[on]]])
+
+
+def _ask(url: str, token: str, message: list) -> requests.Response:
+    response = requests.post(url, json=message, timeout=TIMEOUT_SECONDS, headers={
         "Authorization": f"Bearer {token}", "Content-Type": "application/json+protobuf"})
     response.raise_for_status()
-    return parse_camera_state(response.json(), home_id)
+    return response
 
 
 def parse_camera_state(answer: Any, home_id: str) -> Optional[str]:

@@ -1,8 +1,8 @@
 import datetime
-from typing import Optional
+from typing import Callable, Optional, TypeVar
 
 import requests
-from camera_state import read_camera_state
+from camera_state import read_camera_state, switch_camera
 from nest_api import NestDoorbellDevice
 
 from tools import logger
@@ -16,6 +16,8 @@ from glocaltokens.const import (
 from glocaltokens.exceptions import AuthenticationError
 from glocaltokens.utils.logs import censor
 from gpsoauth import perform_oauth
+
+T = TypeVar("T")
 
 
 class GLocalAuthenticationTokensMultiService(
@@ -79,8 +81,14 @@ class GoogleConnection(object):
         )
 
     def get_camera_state(self, home_id: str) -> Optional[str]:
+        return self._ask_home(lambda token: read_camera_state(token, home_id))
+
+    def switch_camera(self, home_id: str, on: bool) -> None:
+        self._ask_home(lambda token: switch_camera(token, home_id, on))
+
+    def _ask_home(self, ask: Callable[[str], T]) -> T:
         try:
-            return read_camera_state(self._state_auth.get_access_token(), home_id)
+            return ask(self._state_auth.get_access_token())
         except requests.HTTPError as error:
             if error.response.status_code == 401:
                 self._state_auth.invalidate_access_token()

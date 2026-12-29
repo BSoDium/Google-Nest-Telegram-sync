@@ -126,6 +126,12 @@ export function useLiveView(video: RefObject<HTMLVideoElement | null>) {
     )
   }, [video, stop])
 
+  /** For a camera that was just switched off: its last picture would otherwise stay for a while. */
+  const halt = useCallback(() => {
+    stop()
+    setState({ phase: 'stopped', problem: 'camera-unavailable' })
+  }, [stop])
+
   useEffect(() => {
     // The camera may have been switched on in Google Home meanwhile.
     const follow = () => (document.visibilityState === 'visible' ? start() : stop())
@@ -139,5 +145,5 @@ export function useLiveView(video: RefObject<HTMLVideoElement | null>) {
     }
   }, [start, stop])
 
-  return { state, start }
+  return { state, start, halt }
 }

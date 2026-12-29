@@ -28,5 +28,6 @@ Keep what is already set up, and say yes to live view. It asks for the IDs above
 ## Good to know
 
 - With several cameras, the first one that supports live view in a browser is shown.
-- Clips can't switch the camera on or off, and Google doesn't say whether it is off or offline.
+- With one camera, live view can also switch it on and off, after asking. Everyone in `ALLOWED_TAILSCALE_LOGIN` can do that. Google has no official way to, so Clips asks the service behind the Google Home app, which may change without notice.
+- If presence sensing is on in Google Home, it can switch the camera back when you leave or come home.
 - To remove the access, use [Google's connections page](https://myaccount.google.com/connections).

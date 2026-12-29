@@ -1,9 +1,10 @@
 import asyncio
 import os
-from typing import Optional
+from typing import Optional, Sequence
 
 from aiohttp import web
 
+from gallery.camera_switch import CameraSwitch
 from gallery.library import Library
 from gallery.live_view import Credentials, LiveView
 from gallery.server import create_app
@@ -77,16 +78,16 @@ async def _listen(runner: web.AppRunner) -> None:
     logger.info(f"Web app listening on {WEB_SOCKET}")
 
 
-async def start_gallery(bot_token: str, channel_id: str, timezone: str) -> tuple[Optional[Library], list]:
+async def start_gallery(bot_token: str, channel_id: str, timezone: str, cameras: Sequence = ()) -> tuple[Optional[Library], list]:
     """Like `_start_gallery`, but a web app that can't start must not stop clips from being sent."""
     try:
-        return await _start_gallery(bot_token, channel_id, timezone)
+        return await _start_gallery(bot_token, channel_id, timezone, cameras)
     except Exception:
         logger.exception("The web app could not start; clips are still sent to Telegram")
         return None, []
 
 
-async def _start_gallery(bot_token: str, channel_id: str, timezone: str) -> tuple[Optional[Library], list]:
+async def _start_gallery(bot_token: str, channel_id: str, timezone: str, cameras: Sequence = ()) -> tuple[Optional[Library], list]:
     """Starts the web app. Off without ALLOWED_TAILSCALE_LOGIN, as nothing else would protect the footage.
 
     Returns the library to add clips to, and what the caller must keep a reference to.
@@ -100,7 +101,9 @@ async def _start_gallery(bot_token: str, channel_id: str, timezone: str) -> tupl
     library = Library(DATA_DIR, timezone, Settings(cache_gb=CACHE_GB), archive)
     credentials = Credentials.from_environment()
     live = LiveView(credentials) if credentials else None
-    runner = web.AppRunner(create_app(library, logins, WEB_DIR, live), access_log=None)
+    # Live view shows one camera, and with several nothing says which of these it is.
+    switch = CameraSwitch(cameras[0], library) if len(cameras) == 1 else None
+    runner = web.AppRunner(create_app(library, logins, WEB_DIR, live, switch), access_log=None)
     await runner.setup()
     await _listen(runner)
     kept = [runner]
