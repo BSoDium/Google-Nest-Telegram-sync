@@ -279,9 +279,12 @@ export function App() {
             bar={desktopBar}
             player={player}
             list={
-              <div className="relative -mx-4 min-h-0 flex-1">
+              // Its own stack, below the bar and the menu that grows out of it.
+              <div className="relative isolate -mx-4 -mt-3 min-h-0 flex-1">
                 <div ref={scroller} data-scroller className="h-full overflow-y-auto">{list}</div>
                 {listVeil}
+                {/* A day that is pushed out fades away instead of being cut off. */}
+                <div aria-hidden data-glass-skip="" className="pointer-events-none absolute inset-x-0 top-0 z-30 h-3 bg-linear-to-b from-background to-transparent" />
               </div>
             }
             overview={overview}

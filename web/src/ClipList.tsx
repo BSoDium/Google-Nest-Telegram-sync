@@ -65,7 +65,7 @@ export function ClipList({ timeline, overview, clock, selected, failed, unseen, 
           <section key={date} aria-label={dayLabel(date, today)}>
             {onPick ? (
               // Above the next one while it shows a picture below itself.
-              <header className="sticky top-0 z-10 bg-background px-4 pb-2 hover:z-20">
+              <header className="sticky top-0 z-10 bg-background px-4 pt-3 pb-2 hover:z-20">
                 <DayTimeline date={date} days={allDays} clips={dayClips} clock={clock} activeMinute={active} explained={index === 0} onPick={onPick} />
               </header>
             ) : (

@@ -151,7 +151,7 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 9rem;
   /* Clear of the timeline above it, which stays in view. */
-  scroll-margin-block: 7.5rem 1rem;
+  scroll-margin-block: 8.25rem 1rem;
 }
 
 .clip-row {

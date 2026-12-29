@@ -8,10 +8,17 @@ export function pageChanged(floating: Element | null) {
   floating?.dispatchEvent(new Event('scroll'))
 }
 
+/** The kit draws sticky boxes over its whole picture, even where a list cuts them off, so a day that is pushed out at the top would show again in the glass above it. */
+function leaveOutCutOff(list: Element) {
+  const top = list.getBoundingClientRect().top
+  for (const header of list.querySelectorAll('section > header')) header.toggleAttribute('data-glass-skip', header.getBoundingClientRect().top < top - 0.5)
+}
+
 /** Has floating glass picture the page on every frame that something scrolls beneath it. By itself the kit only does so for a scroll of the window or of a box around the glass, and otherwise waits until the page has come to rest. */
 export function followScrolling(): () => void {
   const follow = (event: Event) => {
     if (!event.isTrusted || !(event.target instanceof Element)) return
+    if (event.target.matches('[data-scroller]')) leaveOutCutOff(event.target)
     for (const floating of document.querySelectorAll('.tabs, .update-notice, [data-slot="toast-region"]')) {
       if (!floating.contains(event.target)) pageChanged(floating)
     }
