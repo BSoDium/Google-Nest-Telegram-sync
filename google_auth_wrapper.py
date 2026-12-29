@@ -1,7 +1,6 @@
 import datetime
 import requests
 from nest_api import NestDoorbellDevice
-from typing import Optional
 
 from tools import logger
 import glocaltokens.client
@@ -11,6 +10,7 @@ from glocaltokens.const import (
     ACCESS_TOKEN_DURATION,
     ACCESS_TOKEN_SERVICE,
 )
+from glocaltokens.exceptions import AuthenticationError
 from glocaltokens.utils.logs import censor
 from gpsoauth import perform_oauth
 
@@ -23,7 +23,7 @@ class GLocalAuthenticationTokensMultiService(
 
         self._last_access_token_service = None
 
-    def get_access_token(self, service=ACCESS_TOKEN_SERVICE) -> Optional[str]:
+    def get_access_token(self, service=ACCESS_TOKEN_SERVICE) -> str:
         """Return existing or fetch access_token"""
         if (
             self.access_token is None
@@ -36,12 +36,6 @@ class GLocalAuthenticationTokensMultiService(
                 "or it has expired, getting a new one..."
             )
             master_token = self.get_master_token()
-            if master_token is None:
-                logger.debug("Unable to obtain master token.")
-                return None
-            if self.username is None:
-                logger.error("Username is not set.")
-                return None
             res = perform_oauth(
                 self._escape_username(self.username),
                 master_token,
@@ -51,9 +45,7 @@ class GLocalAuthenticationTokensMultiService(
                 client_sig=ACCESS_TOKEN_CLIENT_SIGNATURE,
             )
             if "Auth" not in res:
-                logger.error("[!] Could not get access token.")
-                logger.debug("Request response: %s", res)
-                return None
+                raise AuthenticationError("Google gave no access token", res.get("Error"))
             self.access_token = res["Auth"]
             self.access_token_date = datetime.datetime.now()
             self._last_access_token_service = service
@@ -83,8 +75,6 @@ class GoogleConnection(object):
         access_token = self._google_auth.get_access_token(
             service=GoogleConnection.NEST_SCOPE
         )
-        if not access_token:
-            raise Exception("Couldn't get a Nest access token")
 
         res = requests.get(
             url=url, params=params, headers={"Authorization": f"Bearer {access_token}"}
@@ -95,10 +85,6 @@ class GoogleConnection(object):
     def get_nest_camera_devices(self):
 
         homegraph_response = self._google_auth.get_homegraph()
-
-        if homegraph_response is None:
-            logger.error("Failed to get homegraph response.")
-            return []
 
         # This one will list all your home devices
         # One of them would be your Nest Camera, let's find it
