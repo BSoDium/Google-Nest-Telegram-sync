@@ -1,20 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="68 68 376 376">
+  <style>
+    /* Lighter blues on a dark browser. */
+    @media (prefers-color-scheme: dark) {
+      .light { stop-color: #8fd0ff }
+      .middle { stop-color: #5cabff }
+      .deep { stop-color: #4388ff }
+      .lens { fill: #ff5a68 }
+    }
+  </style>
   <defs>
     <linearGradient id="body" gradientUnits="userSpaceOnUse" x1="0" y1="77" x2="0" y2="337">
-      <stop offset="0" stop-color="#2fa4ff" />
-      <stop offset=".5" stop-color="#1f6bff" />
-      <stop offset="1" stop-color="#1238f0" />
+      <stop offset="0" class="light" stop-color="#2fa4ff" />
+      <stop offset=".5" class="middle" stop-color="#1f6bff" />
+      <stop offset="1" class="deep" stop-color="#1238f0" />
     </linearGradient>
     <linearGradient id="foot" gradientUnits="userSpaceOnUse" x1="128" y1="0" x2="384" y2="0">
-      <stop offset="0" stop-color="#2fa4ff" />
-      <stop offset=".5" stop-color="#1f6bff" />
-      <stop offset="1" stop-color="#1238f0" />
+      <stop offset="0" class="light" stop-color="#2fa4ff" />
+      <stop offset=".5" class="middle" stop-color="#1f6bff" />
+      <stop offset="1" class="deep" stop-color="#1238f0" />
     </linearGradient>
   </defs>
-  <!-- A camera on its foot, with its red light on. The icons in /icons are this mark on white: at 0.88 of its size, or 0.6 on the one that Android crops. -->
+  <!--
+    A camera on its foot, with its red light on. The icons in /icons are this mark on a 512 square: at 0.88 on white tiles, and at 0.7 without
+    a background on the one that Android crops. Chrome puts white behind that one itself, and a background of its own would invert Android's themed icon.
+  -->
   <g id="mark" fill="none" stroke-width="56" stroke-linecap="round">
     <circle cx="256" cy="207" r="102" stroke="url(#body)" />
     <path d="M356 380.2A200 200 0 0 1 156 380.2" stroke="url(#foot)" />
-    <circle cx="256" cy="207" r="36" fill="#f42a3d" />
+    <circle cx="256" cy="207" r="36" class="lens" fill="#f42a3d" />
   </g>
 </svg>
