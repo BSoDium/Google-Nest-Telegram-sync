@@ -28,7 +28,12 @@ async function fetchPage(request) {
 async function pageFromNetwork(request) {
   const cache = await caches.open(CACHE);
   const stored = await cache.match('/');
-  if (!stored) return fetch(request);
+  if (!stored) {
+    const response = await fetch(request);
+    // A full storage must not keep the page from opening.
+    if (response.ok) await cache.put('/', response.clone()).catch(() => {});
+    return response;
+  }
   try {
     const response = await fetchPage(request);
     if (GATEWAY_STATUSES.includes(response.status)) return stored;
@@ -37,7 +42,7 @@ async function pageFromNetwork(request) {
       const html = await response.clone().text();
       // A new release has new asset names, so the old ones are no longer needed.
       if (previous !== html) await Promise.all((await cache.keys()).map((key) => cache.delete(key)));
-      await cache.put('/', new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
+      await cache.put('/', new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': response.headers.get('Content-Security-Policy') ?? '' } }));
     }
     return response;
   } catch {

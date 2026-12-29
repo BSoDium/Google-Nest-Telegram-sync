@@ -3,8 +3,27 @@ import subprocess
 import json
 import tempfile
 import os
+import re
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+TELEGRAM_TOKEN = re.compile(r"\d{6,}:[\w-]{30,}")
+
+
+class TokenlessFormatter(logging.Formatter):
+    """Telegram's bot API has the token in its addresses, so libraries can log it, also in a traceback."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        return TELEGRAM_TOKEN.sub("<token>", super().format(record))
+
+
+def _set_up_logging() -> None:
+    handler = logging.StreamHandler()
+    handler.setFormatter(TokenlessFormatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s'))
+    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    # One line per request to Telegram, with its whole address.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+
+
+_set_up_logging()
 logger = logging.getLogger(__name__)
 
 
