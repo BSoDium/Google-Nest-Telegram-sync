@@ -52,7 +52,7 @@ export function DesktopClips({ bar, player, live, onAir, onLive, list, overview,
               <FeedStatus when={`${dayLabel(selectedDay, today)}, ${clock.time(selected.startedAt)}`} live={Boolean(live)} onAir={onAir} onLive={onLive} />
             </div>
           </div>
-          <DaysChart days={days} today={today} selectedDay={live ? today : selectedDay} clock={clock} bookmarks={bookmarks} onPlayMoment={onPlayMoment} onNameMoment={onNameMoment} showsBookmarks={showsBookmarks} onShowBookmarks={onShowBookmarks} onPick={onPick} />
+          <DaysChart days={days} cameras={overview.cameras} today={today} selectedDay={live ? today : selectedDay} clock={clock} bookmarks={bookmarks} onPlayMoment={onPlayMoment} onNameMoment={onNameMoment} showsBookmarks={showsBookmarks} onShowBookmarks={onShowBookmarks} onPick={onPick} />
         </div>
       </div>
     </>

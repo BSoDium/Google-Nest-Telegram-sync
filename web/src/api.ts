@@ -26,10 +26,20 @@ export interface Day {
   minutes: number[]
 }
 
+/** Its first and last minute of the day, and what the camera was. */
+export type WatchSpell = [first: number, last: number, state: 'on' | 'off' | 'offline']
+
+export interface CameraWatch {
+  name: string
+  /** By date. What no spell covers is not known. */
+  days: Record<string, WatchSpell[]>
+}
+
 export interface Overview {
   timezone: string
   archiveConnected: boolean
   days: Day[]
+  cameras: CameraWatch[]
   /** When a clip was last deleted by hand. */
   lastDeletedAt: number | null
 }
