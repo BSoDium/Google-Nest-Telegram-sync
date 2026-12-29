@@ -211,9 +211,21 @@ class TelegramEventsSync(object):
             await self._library.add(message_id, nest_device.device_name, camera_event.start_time,
                                     camera_event.duration, video_data, metadata)
 
+    async def _note_state(self, nest_device):
+        if not self._library:
+            return
+        try:
+            state = await asyncio.to_thread(nest_device.get_state)
+            if state:
+                self._library.note_camera(nest_device.device_name, state)
+        except Exception as e:
+            # Its clips matter more, and that time then counts as not known.
+            logger.warning(f"Could not read whether {nest_device.device_name} is on: {e!r}")
+
     async def sync(self):
         logger.info("Syncing all camera devices")
         for nest_device in self._nest_camera_devices:
+            await self._note_state(nest_device)
             await self.sync_single_nest_camera(nest_device)
         if self._library:
             self._library.last_sync = datetime.datetime.now(datetime.timezone.utc)

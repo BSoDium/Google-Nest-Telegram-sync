@@ -78,6 +78,19 @@ async def test_a_deleted_clip_is_not_fetched_again_even_when_it_grows_or_the_sta
     camera.download_camera_event.assert_called_once()
 
 
+async def test_the_cameras_state_is_noted_and_never_holds_up_its_clips(tmp_path, monkeypatch, library):
+    monkeypatch.setattr(TelegramEventsSync, "STATE_FILE_PATH", str(tmp_path / "sent.json"))
+    camera = NestDoorbellDevice(None, "device", "Cam")
+    camera.get_events = MagicMock(return_value=[])
+    sync = TelegramEventsSync("1:token", "-1001", "Europe/Paris", [camera], library)
+    noted = []
+    library.note_camera = lambda *state: noted.append(state)
+    for camera.get_state in (lambda: "off", lambda: None, MagicMock(side_effect=OSError())):
+        await sync.sync()
+    assert noted == [("Cam", "off")]
+    assert camera.get_events.call_count == 3
+
+
 class FakeCamera(NestDoorbellDevice):
     """Lists one event the way Google does: cut 3 seconds before the last 3 hours."""
 

@@ -256,7 +256,7 @@ export function App() {
         {section === 'live' ? (
           <LivePage onBack={back} />
         ) : section === 'days' ? (
-          <DaysPage days={overview?.days ?? []} today={clock?.dayOf(Date.now()) ?? ''} clock={clock} bookmarks={bookmarks.clips} onPlayMoment={playMoment} onPick={(day) => void pickDay(day)} onBack={back} />
+          <DaysPage days={overview?.days ?? []} cameras={overview?.cameras ?? []} today={clock?.dayOf(Date.now()) ?? ''} clock={clock} bookmarks={bookmarks.clips} onPlayMoment={playMoment} onPick={(day) => void pickDay(day)} onBack={back} />
         ) : settings}
       </CoverPage>
       <CoverPanel open={panel} shown={alreadyShown} label="Settings" onClose={closePanel}>{settings}</CoverPanel>

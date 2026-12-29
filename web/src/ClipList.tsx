@@ -7,6 +7,7 @@ import { DayStrip } from './DayStrip.tsx'
 import { DayTimeline } from './DayTimeline.tsx'
 import { dayLabel, type Clock } from './time.ts'
 import type { Timeline } from './timeline.ts'
+import { watchLabel } from './watch.ts'
 
 const LOAD_AHEAD = '1200px'
 
@@ -65,21 +66,22 @@ export function ClipList({ timeline, overview, clock, selected: chosen, live = f
       )}
       {days.map(([date, dayClips], index) => {
         const minutes = overview.days.find((day) => day.date === date)?.minutes ?? []
+        const watched = watchLabel(overview.cameras, date, date === today ? clock.minuteOfDay(Date.now()) : 24 * 60)
         const active = selected && clock.dayOf(selected.startedAt) === date ? clock.minuteOfDay(selected.startedAt) : undefined
         return (
           <section key={date} aria-label={dayLabel(date, today)}>
             {onPick ? (
               // Above the next one while it shows a picture below itself.
               <header className="sticky top-0 z-10 bg-background px-4 pt-3 pb-2 hover:z-20">
-                <DayTimeline date={date} days={allDays} clips={dayClips} bookmarked={bookmarked} clock={clock} activeMinute={live && date === today ? clock.minuteOfDay(Date.now()) : active} live={live} explained={index === 0} onPick={onPick} />
+                <DayTimeline date={date} days={allDays} clips={dayClips} bookmarked={bookmarked} cameras={overview.cameras} clock={clock} activeMinute={live && date === today ? clock.minuteOfDay(Date.now()) : active} live={live} explained={index === 0} onPick={onPick} />
               </header>
             ) : (
               <header className="sticky top-0 z-10 bg-background px-4 pt-3 pb-2">
                 <div className="mb-1.5 flex items-baseline justify-between gap-4">
                   <h2 className="font-semibold">{dayLabel(date, today)}</h2>
-                  <p className="text-sm text-muted tabular-nums">{minutes.length === 1 ? '1 clip' : `${minutes.length} clips`}</p>
+                  <p className="text-sm text-muted tabular-nums">{minutes.length === 1 ? '1 clip' : `${minutes.length} clips`}{watched && `, ${watched}`}</p>
                 </div>
-                <DayStrip minutes={minutes} activeMinute={active} />
+                <DayStrip date={date} minutes={minutes} cameras={overview.cameras} activeMinute={active} />
               </header>
             )}
             <ul className={onPick ? 'clip-tiles px-2 pb-5' : undefined}>
