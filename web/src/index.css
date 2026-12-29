@@ -43,7 +43,8 @@
   --quick: 160ms;
   --calm: 280ms;
   --soft: cubic-bezier(0.22, 1, 0.36, 1);
-  --floating-bottom: max(1rem, calc(env(safe-area-inset-bottom) + 0.5rem));
+  --floating-edge: max(1rem, calc(env(safe-area-inset-bottom) + 0.5rem));
+  --floating-bottom: var(--floating-edge);
   color-scheme: light;
 }
 
@@ -62,6 +63,10 @@
 }
 
 @layer base {
+  html {
+    /* Pulling down at the top would reload the app. `UpdateNotice` says when that is worth doing. */
+    overscroll-behavior-y: none;
+  }
   body {
     @apply bg-background text-foreground font-sans;
     overscroll-behavior: none;
@@ -172,6 +177,26 @@
     inset-inline-start: auto;
     width: calc(min(28rem, 40%) - 1.5rem);
   }
+}
+
+/* Above the tab bar, or at the bottom of a wide window. */
+.update-notice {
+  inset-inline: max(0.75rem, env(safe-area-inset-left)) max(0.75rem, env(safe-area-inset-right));
+  bottom: calc(var(--floating-edge) + 4.5rem);
+  @variant wide {
+    inset-inline-start: auto;
+    width: calc(min(28rem, 40%) - 1.5rem);
+  }
+  @variant lg {
+    inset-inline: 0;
+    width: auto;
+    bottom: 1.5rem;
+  }
+}
+
+/* While it is there, every page can scroll its last lines clear of it. */
+:root:has([data-update-available]) main {
+  --floating-bottom: calc(var(--floating-edge) + 3.5rem);
 }
 
 /* The page's title, once the large one has scrolled away. What scrolls beneath blurs out towards the top. */
