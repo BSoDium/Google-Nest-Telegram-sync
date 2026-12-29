@@ -63,7 +63,12 @@ def _may_come_from_its_site(request: web.Request) -> bool:
     if request.method not in ("GET", "HEAD"):
         return False
     # "none": the owner opened the address themselves.
-    return site == "none" or (request.headers.get("Sec-Fetch-Dest") == "document" and not request.path.startswith("/api/"))
+    if site == "none":
+        return True
+    # A link that goes through the app's service worker loses its "document" on the way.
+    is_link = (request.headers.get("Sec-Fetch-Mode") == "navigate"
+               and request.headers.get("Sec-Fetch-Dest") in ("document", "empty"))
+    return is_link and not request.path.startswith("/api/")
 
 
 async def _add_security_headers(_request: web.Request, response: web.StreamResponse) -> None:

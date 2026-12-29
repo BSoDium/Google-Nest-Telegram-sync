@@ -36,15 +36,19 @@ async def test_other_sites_cannot_use_the_api(client, library, archive, path, si
     library.store.save(make_clip(1))
     archive.videos[1] = VIDEO
     for destination in ("video", "image", "empty", "iframe", "document"):
-        response = await client.get(path, headers={"Sec-Fetch-Site": site, "Sec-Fetch-Dest": destination})
+        response = await client.get(path, headers={
+            "Sec-Fetch-Site": site, "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": destination})
         assert response.status == 403
 
 
 async def test_other_sites_can_link_to_the_app_but_not_show_it(client):
-    linked = await client.get("/", headers={"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Dest": "document"})
-    assert linked.status == 200
+    # "empty" is what a link becomes when the service worker passes it on.
+    for destination in ("document", "empty"):
+        linked = await client.get("/", headers={
+            "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": destination})
+        assert linked.status == 200
     assert "frame-ancestors 'none'" in linked.headers["Content-Security-Policy"]
-    framed = await client.get("/", headers={"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Dest": "iframe"})
+    framed = await client.get("/", headers={"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "iframe"})
     assert framed.status == 403
 
 

@@ -28,7 +28,11 @@ async function fetchPage(request) {
 async function pageFromNetwork(request) {
   const cache = await caches.open(CACHE);
   const stored = await cache.match('/');
-  if (!stored) return fetch(request);
+  if (!stored) {
+    const response = await fetch(request);
+    if (response.ok) await cache.put('/', response.clone());
+    return response;
+  }
   try {
     const response = await fetchPage(request);
     if (GATEWAY_STATUSES.includes(response.status)) return stored;
