@@ -115,7 +115,8 @@ export function useLiveView(video: RefObject<HTMLVideoElement | null>) {
   }, [])
 
   const start = useCallback(() => {
-    if (!video.current) return
+    // Once the app is back on screen, it starts by itself.
+    if (!video.current || document.visibilityState !== 'visible') return
     stop()
     setState((last) => ({ phase: 'connecting', problem: last.phase === 'playing' ? undefined : last.problem }))
     connection.current = connect(
@@ -125,6 +126,12 @@ export function useLiveView(video: RefObject<HTMLVideoElement | null>) {
       (problem, wasPlaying) => (wasPlaying ? start() : setState({ phase: 'stopped', problem })),
     )
   }, [video, stop])
+
+  /** For a camera that was just switched off: its last picture would otherwise stay for a while. */
+  const halt = useCallback(() => {
+    stop()
+    setState({ phase: 'stopped', problem: 'camera-unavailable' })
+  }, [stop])
 
   useEffect(() => {
     // The camera may have been switched on in Google Home meanwhile.
@@ -139,5 +146,5 @@ export function useLiveView(video: RefObject<HTMLVideoElement | null>) {
     }
   }, [start, stop])
 
-  return { state, start }
+  return { state, start, halt }
 }

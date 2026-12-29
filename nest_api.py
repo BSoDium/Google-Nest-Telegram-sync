@@ -16,12 +16,14 @@ class NestDoorbellDevice(object):
     EVENTS_URI = NEST_API_DOMAIN + "/dashmanifest/namespace/nest-phoenix-prod/device/{device_id}"
     DOWNLOAD_VIDEO_URI = NEST_API_DOMAIN + "/mp4clip/namespace/nest-phoenix-prod/device/{device_id}"
 
-    def __init__(self, google_auth_connection, device_id, device_name, home_id=""):
+    def __init__(self, google_auth_connection, device_id, device_name, home_id="", agent=""):
         self._connection = google_auth_connection
         self._device_id = device_id
         self._device_name = device_name
         # Its ID in Google Home, which isn't that of its recordings.
         self._home_id = home_id
+        # The service that brings it to Google Home, and knows it by the ID of its recordings.
+        self._agent = agent
 
     def __parse_events(self, events_xml):        
         root = ET.fromstring(events_xml)
@@ -52,6 +54,9 @@ class NestDoorbellDevice(object):
     def get_state(self) -> Optional[str]:
         """"on", "off" or "offline", or None if Google doesn't say."""
         return self._connection.get_camera_state(self._home_id)
+
+    def switch(self, on: bool) -> None:
+        self._connection.switch_camera(self._home_id, self._agent, self._device_id, on)
 
     def get_events(self, end_time: datetime.datetime, duration_minutes: int):
         start_time = end_time - datetime.timedelta(minutes=duration_minutes)

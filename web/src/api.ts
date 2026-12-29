@@ -156,6 +156,25 @@ export async function changeSettings(changes: SettingChanges, confirmedDeletes =
 export const videoUrl = (clip: Clip) => `/api/clips/${clip.id}/video?v=${clip.version}`
 export const thumbnailUrl = (clip: Clip) => `/api/clips/${clip.id}/thumbnail?v=${clip.version}`
 
+export interface Camera {
+  /** Null while it isn't known. */
+  state: 'on' | 'off' | 'offline' | null
+  canSwitch: boolean
+}
+
+/** The server waits until the camera has followed. */
+const SWITCH_TIMEOUT_MS = 60_000
+
+export const fetchCamera = () => getJson<Camera>('/api/camera')
+/** Rejects unless the camera has followed. */
+export const switchCamera = (on: boolean) =>
+  getJson<Camera>('/api/camera', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ on }),
+    signal: AbortSignal.timeout(SWITCH_TIMEOUT_MS),
+  })
+
 export type LiveProblem = 'camera-unavailable' | 'access-expired' | 'not-set-up' | 'failed'
 
 export class LiveError extends Error {
