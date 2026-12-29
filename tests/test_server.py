@@ -40,6 +40,7 @@ async def test_paging_goes_both_ways_without_losing_clips_that_start_together(cl
 
     ids, more, clips = await page("")
     assert (ids, more) == ([5, 4], True)
+    assert (clips[0]["width"], clips[0]["height"]) == (1920, 1080)
     ids, more, clips = await page(f"before={clips[-1]['cursor']}")
     assert (ids, more) == ([3, 2], True)
     assert (await page(f"before={clips[-1]['cursor']}"))[:2] == ([1], False)

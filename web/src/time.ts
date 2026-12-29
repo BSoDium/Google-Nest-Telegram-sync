@@ -33,6 +33,20 @@ export function dayLabel(date: string, today: string): string {
 /** `month` as in the first part of a date: 2026-12. */
 export const monthLabel = (month: string) => new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(Date.parse(month))
 
+/** Short enough for the side of a chart. */
+export function shortDayLabel(date: string, today: string): string {
+  return date === today ? 'Today' : new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', weekday: 'short', day: 'numeric' }).format(Date.parse(date))
+}
+
+/** A minute of the day as a time. */
+export const minuteLabel = (minute: number) => new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' }).format(minute * 60_000)
+
+/** An hour for the axis of a chart: 3 PM or 15:00. */
+export function hourLabel(hour: number): string {
+  const { hour12 } = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions()
+  return hour12 ? new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', hour: 'numeric' }).format(hour * 3_600_000) : minuteLabel(hour * 60)
+}
+
 export function durationLabel(ms: number): string {
   const seconds = Math.max(1, Math.round(ms / 1000))
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`

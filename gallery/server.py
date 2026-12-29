@@ -54,6 +54,8 @@ def _clip_json(clip: Clip) -> dict:
         "startedAt": clip.started_at,
         "durationMs": clip.duration_ms,
         "size": clip.size,
+        "width": clip.width,
+        "height": clip.height,
         "version": clip.version,
         "cursor": f"{clip.started_at}:{clip.message_id}",
     }

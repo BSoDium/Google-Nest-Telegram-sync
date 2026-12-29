@@ -1,4 +1,4 @@
-import { CalendarDays, Settings2, Video } from 'lucide-react'
+import { Settings2, Video } from 'lucide-react'
 import { animate, motion } from 'motion/react'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CrossFade } from '@/components/CrossFade'
@@ -10,8 +10,10 @@ import { useSolidGlass } from '@/lib/solidGlass'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useStableCallback } from '@/lib/useStableCallback'
 import type { Clip } from './api.ts'
+import { ClipFacts } from './ClipFacts.tsx'
 import { ClipList } from './ClipList.tsx'
 import { CoverPage } from './CoverPage.tsx'
+import { DesktopClips } from './DesktopClips.tsx'
 import { DaysPage } from './DaysPage.tsx'
 import { LivePage } from './LivePage.tsx'
 import { FADE_IN, FADE_OUT } from './motion.ts'
@@ -31,7 +33,10 @@ const DESKTOP_QUERY = '(min-width: 64rem)'
 const LEAVING_VEIL = 0.65
 /** Scrolled further than this, a new clip arrives out of sight. */
 const NEAR_TOP_PX = 80
-const CORNER_BUTTON = 'press relative flex size-12 items-center justify-center rounded-full'
+const CORNER_BUTTON = 'press relative flex h-12 items-center gap-2 rounded-full px-4 text-sm font-medium'
+
+/** Lifts off the clips when they are first there. */
+const LIFTING_VEIL = <motion.div aria-hidden data-glass-skip="" initial={{ opacity: 1 }} animate={{ opacity: 0, transition: FADE_IN, transitionEnd: { display: 'none' } }} className="pointer-events-none fixed inset-0 z-20 bg-background" />
 
 /** Follows the playing clip. Not smoothly from far away, where everything in between would rush past. */
 function bringIntoView(row: Element, list: Element) {
@@ -156,21 +161,40 @@ export function App() {
     scroller.current?.scrollTo({ top: 0 })
   }
 
+  /** Plays the clip of that minute, or opens the whole day. */
+  const pickMoment = async (day: string, minute?: number) => {
+    if (minute === undefined || !clock) return pickDay(day)
+    const starts = (clip: Clip) => clock.dayOf(clip.startedAt) === day && clock.minuteOfDay(clip.startedAt) === minute
+    const listed = clips.find(starts)
+    if (listed) return play(listed)
+    const jump = ++jumps.current
+    if (veil.current) animate(veil.current, { opacity: LEAVING_VEIL }, FADE_OUT)
+    // Also done once it has gone past that minute, as the clip may have been deleted.
+    const reached = (clip: Clip) => starts(clip) || clock.dayOf(clip.startedAt) < day
+    const loaded = await goToDay(day, day === overview?.days[0]?.date, reached)
+    if (jump !== jumps.current) return
+    if (veil.current) animate(veil.current, { opacity: loaded ? [1, 0] : 0 }, FADE_IN)
+    const found = loaded?.clips.find(starts)
+    if (found) play(found)
+  }
+
+  const pickClip = useStableCallback((day: string, minute?: number) => void pickMoment(day, minute))
+
   const profile = me && <ProfileMenu me={me} floating={!isDesktop} />
   const cornerButton = (target: Exclude<Section, 'clips'>, label: string, icon: ReactNode) => (
     <GlassPill>
-      <button ref={(button) => void (openers.current[target] = button)} type="button" data-glass-skip="" aria-label={label} title={label} onClick={() => go(target)} className={CORNER_BUTTON}>
+      <button ref={(button) => void (openers.current[target] = button)} type="button" data-glass-skip="" onClick={() => go(target)} className={CORNER_BUTTON}>
         {icon}
+        {label}
       </button>
     </GlassPill>
   )
   const desktopBar = isDesktop && (
     // Above the player, which the menu grows over.
-    <div className="relative z-10 flex h-18 shrink-0 items-end justify-between gap-4">
+    <div className="relative z-10 flex h-20 shrink-0 items-center justify-between gap-4">
       <div className={profile && 'appear min-w-0'}>{profile}</div>
       <div className="flex gap-2">
-        {cornerButton('live', 'Live view', <Video aria-hidden className="size-5" />)}
-        {cornerButton('days', 'Go to day', <CalendarDays aria-hidden className="size-5" />)}
+        {cornerButton('live', 'Live', <Video aria-hidden className="size-5" />)}
         {cornerButton('settings', 'Settings', <Settings2 aria-hidden className="size-5" />)}
       </div>
     </div>
@@ -229,33 +253,65 @@ export function App() {
     )
   }
 
+  const player = (
+    <Player
+      clip={shown}
+      clock={clock}
+      autoPlay={chosen !== undefined}
+      covered={covered}
+      archiveConnected={overview.archiveConnected}
+      onOlder={older && (() => play(older))}
+      onNewer={newer || canLoadNewer ? () => void playNewer() : undefined}
+      onEnded={() => playNext && void playNewer()}
+      facts={isDesktop && <ClipFacts clip={shown} previous={older} />}
+    />
+  )
+  const list = <ClipList timeline={timeline} overview={overview} clock={clock} selected={shown} failed={failed} unseen={unseen} onSelect={play} onOlder={loadOlder} onNewer={loadNewer} onPick={isDesktop ? pickClip : undefined} />
+  // Fades the list without fading what glass pictures.
+  const listVeil = <div ref={veil} aria-hidden data-glass-skip="" className="pointer-events-none absolute inset-0 z-10 bg-background opacity-0" />
+
+  if (isDesktop) {
+    return (
+      <>
+        <main data-glass-layer="" inert={covered} data-hidden={hidden || undefined} className="flex h-dvh flex-col px-8 pb-6 data-hidden:invisible data-hidden:translate-x-[200vw]">
+          <h1 className="sr-only">Clips</h1>
+          <DesktopClips
+            bar={desktopBar}
+            player={player}
+            list={
+              <div className="relative -mx-4 min-h-0 flex-1">
+                <div ref={scroller} data-scroller className="h-full overflow-y-auto">{list}</div>
+                {listVeil}
+              </div>
+            }
+            overview={overview}
+            clock={clock}
+            selected={shown}
+            onPick={pickClip}
+          />
+        </main>
+        {LIFTING_VEIL}
+        {around}
+      </>
+    )
+  }
+
   return (
     <>
-      <main data-glass-layer="" inert={covered} data-hidden={hidden || undefined} className="flex h-dvh flex-col data-hidden:invisible data-hidden:translate-x-[200vw] pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] wide:flex-row lg:gap-8 lg:pl-8">
+      <main data-glass-layer="" inert={covered} data-hidden={hidden || undefined} className="flex h-dvh flex-col data-hidden:invisible data-hidden:translate-x-[200vw] pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] wide:flex-row">
         <h1 className="sr-only">Clips</h1>
-        <div className="flex shrink-0 flex-col px-3 pt-3 wide:min-w-0 wide:flex-1 lg:px-0 lg:pt-0">
-          {desktopBar}
-          <Player
-            clip={shown}
-            clock={clock}
-            autoPlay={chosen !== undefined}
-            covered={covered}
-            archiveConnected={overview.archiveConnected}
-            onOlder={older && (() => play(older))}
-            onNewer={newer || canLoadNewer ? () => void playNewer() : undefined}
-            onEnded={() => playNext && void playNewer()}
-          />
+        <div className="flex shrink-0 flex-col px-3 pt-3 wide:min-w-0 wide:flex-1">
+          {player}
         </div>
         <div className="relative min-h-0 flex-1 border-t border-line wide:max-w-md wide:flex-none wide:basis-2/5 wide:border-t-0 wide:border-l">
           {/* The tab bar pictures the list once more when a picture in it has faded in. */}
-          <div ref={scroller} data-scroller onTransitionEnd={(event) => event.propertyName === 'opacity' && pageUnderTabs()} className="flex h-full flex-col overflow-y-auto pb-[calc(var(--floating-bottom)+5rem)] lg:pb-0">
-            <ClipList timeline={timeline} overview={overview} clock={clock} selected={shown} failed={failed} unseen={unseen} onSelect={play} onOlder={loadOlder} onNewer={loadNewer} />
+          <div ref={scroller} data-scroller onTransitionEnd={(event) => event.propertyName === 'opacity' && pageUnderTabs()} className="flex h-full flex-col overflow-y-auto pb-[calc(var(--floating-bottom)+5rem)]">
+            {list}
           </div>
-          <div ref={veil} aria-hidden data-glass-skip="" className="pointer-events-none absolute inset-0 z-10 bg-background opacity-0" />
+          {listVeil}
         </div>
       </main>
-      {/* Lifts off the clips when they are first there. */}
-      <motion.div aria-hidden data-glass-skip="" initial={{ opacity: 1 }} animate={{ opacity: 0, transition: FADE_IN, transitionEnd: { display: 'none' } }} className="pointer-events-none fixed inset-0 z-20 bg-background" />
+      {LIFTING_VEIL}
       {around}
     </>
   )

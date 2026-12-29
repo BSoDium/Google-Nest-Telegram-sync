@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { onServerBack } from '@/lib/serverReachability'
-import { fetchClips, fetchOverview, type ClipPage, type Overview } from './api.ts'
+import { fetchBackTo, fetchClips, fetchOverview, type Clip, type ClipPage, type Overview } from './api.ts'
 import { addNewer, addOlder, fromPage, refreshLatest, type Timeline } from './timeline.ts'
 
 const REFRESH_MS = 30_000
@@ -64,9 +64,11 @@ export function useTimeline() {
       current?.clips[0]?.id === first.id ? addNewer(current, page) : current!)
   }, [load])
 
-  const goToDay = useCallback((day: string, isLatestDay: boolean) => {
+  /** Loads as far back as the clip that is `reached`, if one is asked for. */
+  const goToDay = useCallback((day: string, isLatestDay: boolean, reached?: (clip: Clip) => boolean) => {
     generation.current += 1
-    return load('jump', () => (isLatestDay ? fetchClips() : fetchClips({ day })), (_, page) => fromPage(page, !isLatestDay))
+    const request = () => (reached ? fetchBackTo(day, reached) : isLatestDay ? fetchClips() : fetchClips({ day }))
+    return load('jump', request, (_, page) => fromPage(page, !isLatestDay))
   }, [load])
 
   useEffect(() => {
