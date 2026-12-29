@@ -1,5 +1,6 @@
 from nest_api import NestDoorbellDevice
 from tools import logger, get_video_metadata
+from known_events import KnownEvents
 from models import CameraEvent
 
 from gallery.caption import clip_caption
@@ -16,6 +17,12 @@ import os
 from telegram import Bot, InputMediaVideo
 
 
+# Google lists the last 3 hours, and an event can have begun long before.
+REMEMBER_FOR = datetime.timedelta(hours=24)
+# Beside the sent clips in the state file, whose other keys are event ids.
+KNOWN_EVENTS_KEY = "known_events"
+
+
 class TelegramEventsSync(object):
 
     STATE_FILE_PATH = os.getenv("STATE_FILE_PATH", "/data/sent_events.json")
@@ -28,10 +35,11 @@ class TelegramEventsSync(object):
         self._library = library
 
         # Dict: event_id -> {"message_id": int, "duration_seconds": float, "timestamp": str}
+        self._known_events = KnownEvents()
         self._sent_events = self._load_state()
 
     def _load_state(self) -> dict:
-        """Load persisted dedup state from JSON file, pruning entries older than 3 hours."""
+        """Load persisted dedup state from JSON file, pruning old entries."""
         if not os.path.exists(self.STATE_FILE_PATH):
             logger.info(
                 f"No state file found at {self.STATE_FILE_PATH}, starting fresh")
@@ -39,8 +47,9 @@ class TelegramEventsSync(object):
         try:
             with open(self.STATE_FILE_PATH, "r") as f:
                 state = json.load(f)
-            cutoff = (datetime.datetime.now(datetime.timezone.utc) -
-                      datetime.timedelta(hours=3)).isoformat()
+            oldest = datetime.datetime.now(datetime.timezone.utc) - REMEMBER_FOR
+            self._known_events = KnownEvents(state.pop(KNOWN_EVENTS_KEY, None), ended_after=oldest)
+            cutoff = oldest.isoformat()
             pruned = {k: v for k, v in state.items() if v.get(
                 "timestamp", "") > cutoff}
             removed = len(state) - len(pruned)
@@ -58,8 +67,11 @@ class TelegramEventsSync(object):
         """Persist dedup state to JSON file."""
         try:
             os.makedirs(os.path.dirname(self.STATE_FILE_PATH), exist_ok=True)
-            with open(self.STATE_FILE_PATH, "w") as f:
-                json.dump(self._sent_events, f, indent=2)
+            # Replaced in one go: half a file would be read as none, and everything sent again.
+            unfinished = f"{self.STATE_FILE_PATH}.new"
+            with open(unfinished, "w") as f:
+                json.dump({**self._sent_events, KNOWN_EVENTS_KEY: self._known_events.to_json()}, f, indent=2)
+            os.replace(unfinished, self.STATE_FILE_PATH)
         except Exception as e:
             logger.warning(f"Failed to save state file: {e}")
 
@@ -81,13 +93,19 @@ class TelegramEventsSync(object):
         skipped = 0
         skipped_metadata = 0
 
-        for camera_event_obj in all_recent_camera_events:
+        clips = [(clip, listed.start_time) for listed in all_recent_camera_events
+                 for clip in self._known_events.whole(listed).clips()
+                 if clip.end_time > listed.start_time]
+        self._save_state()
+
+        for camera_event_obj, available_from in clips:
             event_id = camera_event_obj.event_id
+            partly_gone = camera_event_obj.start_time < available_from
             new_duration = camera_event_obj.duration_seconds
             existing = self._sent_events.get(event_id)
 
-            if existing and new_duration <= existing["duration_seconds"]:
-                # Same or shorter duration — nothing to do
+            if existing and (partly_gone or new_duration <= existing["duration_seconds"]):
+                # Same or shorter duration, or Google no longer has all of it — nothing to do
                 skipped += 1
                 continue
 
@@ -95,6 +113,10 @@ class TelegramEventsSync(object):
                 # Google still has it, but it must not be downloaded or sent again
                 skipped += 1
                 continue
+
+            if partly_gone:
+                camera_event_obj = CameraEvent(device=nest_device, start_time=available_from,
+                                               duration=camera_event_obj.end_time - available_from)
 
             # Either a new event or an existing one with a longer duration
             is_update = existing is not None
