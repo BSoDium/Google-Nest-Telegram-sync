@@ -30,7 +30,8 @@ async function pageFromNetwork(request) {
   const stored = await cache.match('/');
   if (!stored) {
     const response = await fetch(request);
-    if (response.ok) await cache.put('/', response.clone());
+    // A full storage must not keep the page from opening.
+    if (response.ok) await cache.put('/', response.clone()).catch(() => {});
     return response;
   }
   try {
