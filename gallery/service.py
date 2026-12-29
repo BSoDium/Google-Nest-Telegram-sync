@@ -5,6 +5,7 @@ from typing import Optional
 from aiohttp import web
 
 from gallery.library import Library
+from gallery.live_view import Credentials, LiveView
 from gallery.server import create_app
 from gallery.settings import Settings
 from gallery.telegram_archive import TelegramArchive
@@ -72,7 +73,9 @@ async def _start_gallery(bot_token: str, channel_id: str, timezone: str) -> tupl
         return None, []
     archive = _archive(bot_token, channel_id)
     library = Library(DATA_DIR, timezone, Settings(cache_gb=CACHE_GB), archive)
-    runner = web.AppRunner(create_app(library, logins, WEB_DIR), access_log=None)
+    credentials = Credentials.from_environment()
+    live = LiveView(credentials) if credentials else None
+    runner = web.AppRunner(create_app(library, logins, WEB_DIR, live), access_log=None)
     await runner.setup()
     await web.TCPSite(runner, port=WEB_PORT).start()
     logger.info(f"Web app listening on port {WEB_PORT}")
