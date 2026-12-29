@@ -170,7 +170,7 @@
     background-color var(--quick),
     opacity var(--quick);
   &:active:not(:disabled) {
-    scale: 0.94;
+    scale: var(--pressed, 0.94);
   }
 }
 

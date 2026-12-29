@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { onServerBack } from '@/lib/serverReachability'
 import { fetchBackTo, fetchClips, fetchOverview, type Clip, type ClipPage, type Overview } from './api.ts'
-import { addNewer, addOlder, fromPage, refreshLatest, type Timeline } from './timeline.ts'
+import { dropDeletedFootage } from './deletedFootage.ts'
+import { addNewer, addOlder, fromPage, refreshLatest, without, type Timeline } from './timeline.ts'
 
 const REFRESH_MS = 30_000
 
@@ -44,7 +45,10 @@ export function useTimeline() {
   )
 
   const refresh = useCallback(async () => {
-    fetchOverview().then(setOverview, (error: unknown) => console.warn('Could not load the overview', error))
+    fetchOverview().then((next) => {
+      setOverview(next)
+      void dropDeletedFootage(next.lastDeletedAt)
+    }, (error: unknown) => console.warn('Could not load the overview', error))
     if (latest.current?.hasNewer) return
     await load('refresh', () => fetchClips(), (current, page) => (current ? refreshLatest(current, page) : fromPage(page)))
   }, [load])
@@ -71,6 +75,14 @@ export function useTimeline() {
     return load('jump', request, (_, page) => fromPage(page, !isLatestDay))
   }, [load])
 
+  /** Takes out a clip that was deleted on the server. */
+  const remove = useCallback((id: number) => {
+    // An answer from before it was deleted would bring it back.
+    generation.current += 1
+    if (latest.current) update(without(latest.current, id))
+    void refresh()
+  }, [update, refresh])
+
   useEffect(() => {
     const refreshIfVisible = () => {
       if (document.visibilityState === 'visible') void refresh()
@@ -86,5 +98,5 @@ export function useTimeline() {
     }
   }, [refresh])
 
-  return { timeline, overview, failed, refresh, loadOlder, loadNewer, goToDay }
+  return { timeline, overview, failed, refresh, loadOlder, loadNewer, goToDay, remove }
 }

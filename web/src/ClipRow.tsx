@@ -1,4 +1,4 @@
-import { VideoOff } from 'lucide-react'
+import { Bookmark, VideoOff } from 'lucide-react'
 import { memo, useState } from 'react'
 import { NewBadge } from './NewBadge.tsx'
 import { thumbnailUrl, type Clip } from './api.ts'
@@ -13,10 +13,11 @@ export interface ClipItemProps {
   arrived: boolean
   /** It arrived and hasn't been opened yet. */
   unseen: boolean
+  bookmarked: boolean
   onSelect: (clip: Clip) => void
 }
 
-export function ClipPicture({ clip, className }: { clip: Clip; className: string }) {
+export function ClipPicture({ clip, bookmarked = false, className }: { clip: Clip; bookmarked?: boolean; className: string }) {
   const [noThumbnail, setNoThumbnail] = useState(false)
   return (
     <span className={`relative flex aspect-video items-center justify-center overflow-hidden rounded-lg bg-surface text-muted ${className}`}>
@@ -24,6 +25,11 @@ export function ClipPicture({ clip, className }: { clip: Clip; className: string
         <VideoOff aria-hidden className="size-5" />
       ) : (
         <img src={thumbnailUrl(clip)} alt="" loading="lazy" decoding="async" ref={showIfLoaded} onLoad={(event) => showIfLoaded(event.currentTarget)} onError={() => setNoThumbnail(true)} className="size-full object-cover opacity-0 transition-opacity duration-(--calm) data-loaded:opacity-100" />
+      )}
+      {bookmarked && (
+        <span className="absolute top-1 left-1 rounded bg-black/70 p-1 text-white">
+          <Bookmark aria-label="Bookmarked" className="size-3 fill-current" />
+        </span>
       )}
       <span className="absolute right-1 bottom-1 rounded bg-black/70 px-1 text-xs text-white tabular-nums">{durationLabel(clip.durationMs)}</span>
     </span>
@@ -35,7 +41,7 @@ function showIfLoaded(image: HTMLImageElement | null) {
   if (image?.complete && image.naturalWidth > 0) image.dataset.loaded = ''
 }
 
-export const ClipRow = memo(function ClipRow({ clip, clock, showCamera, selected, arrived, unseen, onSelect }: ClipItemProps) {
+export const ClipRow = memo(function ClipRow({ clip, clock, showCamera, selected, arrived, unseen, bookmarked, onSelect }: ClipItemProps) {
   return (
     <li className={`clip-row ${arrived ? 'clip-arrives' : ''}`}>
       <button
@@ -45,7 +51,7 @@ export const ClipRow = memo(function ClipRow({ clip, clock, showCamera, selected
         onClick={() => onSelect(clip)}
         className="flex w-full items-center gap-4 px-4 py-1.5 text-left transition-colors duration-(--quick) hover:bg-surface aria-[current]:bg-surface"
       >
-        <ClipPicture clip={clip} className="w-34 shrink-0" />
+        <ClipPicture clip={clip} bookmarked={bookmarked} className="w-34 shrink-0" />
         <span className="min-w-0">
           <span className={`block text-xl font-medium tabular-nums transition-colors duration-(--quick) ${selected ? 'text-brand' : ''}`}>{clock.time(clip.startedAt)}</span>
           {showCamera && <span className="block truncate text-sm text-muted">{clip.camera}</span>}

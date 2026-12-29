@@ -28,6 +28,7 @@ interface Props {
   days: Day[]
   /** The clips of this day that are loaded. */
   clips: Clip[]
+  bookmarked: ReadonlySet<number>
   clock: Clock
   activeMinute: number | undefined
   /** The active minute is now, as seen by the camera. */
@@ -38,7 +39,7 @@ interface Props {
 }
 
 /** A day from midnight to midnight. Pointing at it shows the closest clip, and a click plays it. The pictures below it do the same for a keyboard. */
-export function DayTimeline({ date, days, clips, clock, activeMinute, live, explained, onPick }: Props) {
+export function DayTimeline({ date, days, clips, bookmarked, clock, activeMinute, live, explained, onPick }: Props) {
   const [pointed, setPointed] = useState<number>()
   const today = clock.dayOf(Date.now())
   const minutes = days.find((day) => day.date === date)?.minutes ?? []
@@ -87,6 +88,9 @@ export function DayTimeline({ date, days, clips, clock, activeMinute, live, expl
               className="absolute bottom-1 h-[calc(100%-0.5rem)] w-[3px] origin-bottom rounded-full bg-foreground/45 transition-[scale,background-color] duration-(--quick) data-pointed:bg-foreground"
               style={{ left: share(minute), scale: `1 ${markHeight(byMinute.get(minute))}` }}
             />
+          ))}
+          {clips.map((clip) => bookmarked.has(clip.id) && (
+            <span key={clip.id} className="absolute top-1 -ml-px size-[5px] rounded-full bg-brand" style={{ left: share(clock.minuteOfDay(clip.startedAt)) }} />
           ))}
           <AnimatePresence initial={false}>
             {activeMinute !== undefined && (

@@ -1,7 +1,13 @@
+import asyncio
 import datetime
 from types import SimpleNamespace
 
+import pytest
+
 from gallery.caption import clip_caption, parse_caption
+from gallery.clip_store import REMEMBER_DELETED_MS
+from gallery.library import NotDeleted
+from gallery.telegram_archive import ClipDeleted
 from tests.conftest import VIDEO, make_clip
 
 START = datetime.datetime(2026, 7, 1, 21, 30, 5, tzinfo=datetime.timezone.utc)
@@ -53,3 +59,66 @@ async def test_a_sent_clip_plays_from_the_cache_even_without_a_thumbnail(library
 async def test_a_failure_to_record_never_reaches_the_sync(library):
     await library.add(7, "Cam", START, datetime.timedelta(seconds=20), VIDEO, {})
     assert library.store.get(7) is None
+
+
+async def test_a_deleted_clip_is_gone_from_telegram_and_from_the_disk(library, archive, tmp_path):
+    await library.add(7, "Cam", START, datetime.timedelta(seconds=20), VIDEO, {"width": 1, "height": 1})
+    library.thumbnail_path(7).write_bytes(b"jpeg")
+    library.store.add_bookmark(7, 1000)
+    archive.listed[7] = message(7, clip_caption("Cam", START, "Europe/Paris"))
+    await library.delete(library.store.get(7))
+    assert archive.deleted == [7]
+    assert library.store.get(7) is None and library.store.bookmarks() == []
+    assert [path.name for path in tmp_path.rglob("*") if path.is_file()] == ["clips.sqlite"]
+
+
+async def test_a_clip_that_telegram_keeps_is_not_dropped(library, archive):
+    library.store.save(make_clip(7))
+    archive.listed[7] = object()
+    archive.undeletable = {7}
+    with pytest.raises(NotDeleted):
+        await library.delete(library.store.get(7))
+    assert library.store.get(7) and library.store.last_deleted_at() is None
+
+
+async def test_nothing_that_was_under_way_brings_a_deleted_clip_back(library, archive, tmp_path):
+    clip = make_clip(7)
+    library.store.save(clip)
+    archive.videos[7] = VIDEO
+    read, reading, deleted = archive.read, asyncio.Event(), asyncio.Event()
+
+    async def slow_read(*args):
+        reading.set()
+        await deleted.wait()
+        return await read(*args)
+
+    archive.read = slow_read
+    viewer = asyncio.create_task(library.cache.read(clip, 0))
+    await reading.wait()
+    await library.delete(clip)
+    deleted.set()
+    with pytest.raises(ClipDeleted):
+        await viewer
+    # The longer version of the same event, and a list of messages read before it was deleted.
+    await library.add(7, "Cam", START, datetime.timedelta(seconds=30), VIDEO, {"width": 1, "height": 1})
+    assert not await library._import(message(7, clip_caption("Cam", START, "Europe/Paris")))
+    assert library.store.get(7) is None
+    assert [path.name for path in tmp_path.rglob("*") if path.is_file()] == ["clips.sqlite"]
+
+
+async def test_a_bookmark_keeps_a_clip_past_its_age(library, archive):
+    for i in (1, 2):
+        library.store.save(make_clip(i, started_at=i))
+    library.store.add_bookmark(1, 500)
+    library.settings.change(keep_days=30)
+    assert library.expired(30) == [2]
+    await library.expire()
+    assert (archive.deleted, library.store.message_ids()) == ([2], {1})
+
+
+def test_deleted_clips_are_forgotten_after_a_while_except_when_the_last_one_was(library):
+    library.store.remove_for_good(make_clip(1), now=1)
+    assert (library.store.is_deleted(1), library.store.last_deleted_at()) == (True, 1)
+    library.store.remove_for_good(make_clip(2), now=REMEMBER_DELETED_MS + 2)
+    assert not library.store.is_deleted(1)
+    assert library.store.last_deleted_at() == REMEMBER_DELETED_MS + 2

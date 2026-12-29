@@ -204,3 +204,53 @@ async def test_losing_telegram_mid_download_is_still_an_error(client, library, a
     with pytest.raises(ClientPayloadError):
         await asyncio.wait_for(response.read(), 5)
     assert any(r.exc_info and "Telegram went away" in str(r.exc_info[1]) for r in caplog.records)
+
+
+async def test_deleting_a_clip(client, library, archive):
+    library.store.save(make_clip(1))
+    archive.listed[1] = object()
+    assert (await (await client.get("/api/overview")).json())["lastDeletedAt"] is None
+    assert (await client.delete("/api/clips/1")).status == 204
+    assert archive.deleted == [1]
+    assert (await client.get("/api/clips/1/video")).status == 404
+    assert (await (await client.get("/api/overview")).json())["lastDeletedAt"] > 0
+    assert (await client.delete("/api/clips/1")).status == 204
+    assert (await client.delete("/api/device-cache")).headers["Clear-Site-Data"] == '"cache"'
+
+
+@pytest.mark.parametrize("error, status", [(ArchiveUnavailable(), 409), (OSError(), 424), (None, 424)])
+async def test_a_clip_that_could_not_be_deleted_stays(client, library, archive, error, status):
+    async def fail(_ids):
+        if error:
+            raise error
+
+    archive.delete = fail
+    archive.listed[1] = object()
+    library.store.save(make_clip(1))
+    assert (await client.delete("/api/clips/1")).status == status
+    assert library.store.get(1)
+
+
+async def test_other_sites_cannot_delete(client, library):
+    library.store.save(make_clip(1))
+    assert (await client.delete("/api/clips/1", headers={"Sec-Fetch-Site": "cross-site"})).status == 403
+    assert library.store.get(1)
+
+
+async def test_bookmarks(client, library):
+    for i in (1, 2):
+        library.store.save(make_clip(i, started_at=i))
+
+    async def marks(method, path):
+        body = await (await client.request(method, path)).json()
+        return [(clip["id"], clip["bookmarks"]) for clip in body["clips"]]
+
+    await marks("PUT", "/api/clips/1/bookmarks/4000")
+    await marks("PUT", "/api/clips/1/bookmarks/1500")
+    assert await marks("PUT", "/api/clips/2/bookmarks/0") == [(2, [0]), (1, [1500, 4000])]
+    assert await marks("DELETE", "/api/clips/2/bookmarks/0") == [(1, [1500, 4000])]
+    # A longer version of the event keeps them.
+    library.store.save(make_clip(1, started_at=1, size=5))
+    assert await marks("GET", "/api/bookmarks") == [(1, [1500, 4000])]
+    assert (await client.put("/api/clips/1/bookmarks/90000")).status == 400
+    assert (await client.put("/api/clips/3/bookmarks/0")).status == 404

@@ -9,7 +9,7 @@ from gallery.block_cache import BLOCK_SIZE, BlockCache
 from gallery.caption import parse_caption
 from gallery.clip_store import Clip, ClipStore
 from gallery.settings import Settings, SettingsStore
-from gallery.telegram_archive import ArchiveUnavailable, TelegramArchive
+from gallery.telegram_archive import ArchiveUnavailable, ClipDeleted, TelegramArchive
 from tools import logger
 
 THUMBNAIL_WIDTH = 640
@@ -22,6 +22,14 @@ MAX_REMOVED_SHARE = 0.5
 ALWAYS_REMOVABLE = 10
 DELETE_BATCH = 100
 MS_PER_DAY = 24 * 60 * 60 * 1000
+
+
+class NotDeleted(Exception):
+    """Telegram still has the clip."""
+
+
+def _now_ms() -> int:
+    return int(datetime.datetime.now(datetime.timezone.utc).timestamp() * 1000)
 
 
 def make_thumbnail(parts: dict[int, bytes]) -> Optional[bytes]:
@@ -70,7 +78,11 @@ class Library:
     async def _fetch(self, clip: Clip, offset: int, length: int) -> bytes:
         if self._archive is None:
             raise ArchiveUnavailable()
-        return await self._archive.read(clip, offset, length)
+        data = await self._archive.read(clip, offset, length)
+        # Deleted in the meantime: what is returned here would be written to the cache.
+        if self.store.is_deleted(clip.message_id):
+            raise ClipDeleted(clip.message_id)
+        return data
 
     def thumbnail_path(self, message_id: int) -> Path:
         return self._thumbnails / f"{message_id}.jpg"
@@ -100,6 +112,10 @@ class Library:
             self.cache.remove_clip(message_id)
             self.cache.add_clip(clip, video)
             thumbnail = await asyncio.to_thread(make_thumbnail, {0: video})
+            # An event that was still going on can be deleted while its longer version is on its way here.
+            if self.store.is_deleted(message_id):
+                self.cache.remove_clip(message_id)
+                return
             if thumbnail:
                 self.thumbnail_path(message_id).write_bytes(thumbnail)
             self.store.save(clip)
@@ -108,15 +124,32 @@ class Library:
 
     def forget(self, message_id: int) -> None:
         self.store.remove(message_id)
+        self._remove_files(message_id)
+
+    def _remove_files(self, message_id: int) -> None:
         self.cache.remove_clip(message_id)
         self.thumbnail_path(message_id).unlink(missing_ok=True)
 
+    async def delete(self, clip: Clip) -> None:
+        """Deletes one clip for good, here and on Telegram. Raises if Telegram kept it, and then nothing changes here."""
+        if self._archive is None:
+            raise ArchiveUnavailable()
+        await self._archive.delete([clip.message_id])
+        # Telegram answers without an error for messages that it kept.
+        if await self._archive.messages([clip.message_id]):
+            raise NotDeleted(clip.message_id)
+        self.store.remove_for_good(clip, _now_ms())
+        self._remove_files(clip.message_id)
+        logger.info(f"Deleted message {clip.message_id}, as asked in the app")
+
+    def was_deleted(self, camera: str, start_time: datetime.datetime) -> bool:
+        return self.store.was_deleted(camera, int(start_time.timestamp() * 1000))
+
     def expired(self, keep_days: Optional[int]) -> list[int]:
-        """The clips that are older than `keep_days`, oldest first."""
+        """The clips that are older than `keep_days`, oldest first. A bookmark keeps a clip."""
         if keep_days is None:
             return []
-        now = datetime.datetime.now(datetime.timezone.utc).timestamp() * 1000
-        return self.store.ids_before(int(now - keep_days * MS_PER_DAY))
+        return self.store.ids_before(_now_ms() - keep_days * MS_PER_DAY)
 
     async def expire(self) -> int:
         """Deletes the clips that are past the chosen age, here and on Telegram."""
@@ -169,7 +202,7 @@ class Library:
 
     async def _import(self, message) -> bool:
         parsed = parse_caption(message.message or "", self.timezone)
-        if parsed is None or message.video is None or self.store.get(message.id):
+        if parsed is None or message.video is None or self.store.get(message.id) or self.store.is_deleted(message.id):
             return False
         camera, start_time = parsed
         info = message.file

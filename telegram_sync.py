@@ -91,6 +91,11 @@ class TelegramEventsSync(object):
                 skipped += 1
                 continue
 
+            if self._library and self._library.was_deleted(nest_device.device_name, camera_event_obj.start_time):
+                # Google still has it, but it must not be downloaded or sent again
+                skipped += 1
+                continue
+
             # Either a new event or an existing one with a longer duration
             is_update = existing is not None
 
