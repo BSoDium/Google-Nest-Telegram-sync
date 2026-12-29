@@ -2,18 +2,19 @@ import { ChevronLeft } from 'lucide-react'
 import { useIsPresent } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { GlassPill } from '@/components/GlassPill'
+import { cn } from '@/lib/utils'
 
 interface Props {
   title: string
   /** Shown where there is no tab bar to leave the page with. */
   onBack?: () => void
-  /** For a picture, which gains from the room that lines of text would be too long in. */
-  roomy?: boolean
+  /** Fills the screen exactly instead of scrolling. What it shows takes the room there is, up to the tab bar. */
+  fitted?: boolean
   children: ReactNode
 }
 
 /** A page with a large title, which shrinks into a bar at the top once it has scrolled away. */
-export function SectionPage({ title, onBack, roomy = false, children }: Props) {
+export function SectionPage({ title, onBack, fitted = false, children }: Props) {
   const scroller = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const back = useRef<HTMLButtonElement>(null)
@@ -33,7 +34,13 @@ export function SectionPage({ title, onBack, roomy = false, children }: Props) {
   return (
     <>
       <main ref={scroller} aria-label={title} className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain">
-      <div data-roomy={roomy || undefined} className="mx-auto max-w-2xl data-roomy:max-w-6xl pt-[max(1.25rem,calc(env(safe-area-inset-top)+0.5rem))] pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(var(--floating-bottom)+6.5rem)] pl-[max(1rem,env(safe-area-inset-left))]">
+      <div className={cn(
+        'mx-auto pt-[max(1.25rem,calc(env(safe-area-inset-top)+0.5rem))] pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]',
+        fitted
+          // Held sideways, a phone has its tab bar in the corner, so the page keeps to the side of it.
+          ? 'flex h-full max-w-6xl flex-col pb-[calc(var(--floating-bottom)+5rem)] wide:pb-(--floating-bottom) wide:max-lg:pr-[calc(min(28rem,40%)+1rem)]'
+          : 'max-w-2xl pb-[calc(var(--floating-bottom)+6.5rem)]',
+      )}>
         <header className="flex items-center gap-3 pb-5">
           {onBack && (
             <GlassPill>
