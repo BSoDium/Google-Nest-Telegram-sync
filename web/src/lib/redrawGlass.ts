@@ -12,7 +12,7 @@ export function pageChanged(floating: Element | null) {
 export function followScrolling(): () => void {
   const follow = (event: Event) => {
     if (!event.isTrusted || !(event.target instanceof Element)) return
-    for (const floating of document.querySelectorAll('.tabs, [data-slot="toast-region"]')) {
+    for (const floating of document.querySelectorAll('.tabs, .update-notice, [data-slot="toast-region"]')) {
       if (!floating.contains(event.target)) pageChanged(floating)
     }
   }

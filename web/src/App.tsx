@@ -21,6 +21,7 @@ import { ProfileMenu, useMe } from './ProfileMenu.tsx'
 import { SettingsPage } from './SettingsPage.tsx'
 import { TabBar } from './TabBar.tsx'
 import { createClock } from './time.ts'
+import { UpdateNotice } from './UpdateNotice.tsx'
 import { useSection, type Section } from './useSection.ts'
 import { useServerSettings } from './useServerSettings.ts'
 import { useTimeline } from './useTimeline.ts'
@@ -187,6 +188,7 @@ export function App() {
           <SettingsPage server={server} playNext={playNext} onPlayNextChange={setPlayNext} onBack={back} onClipsDeleted={() => void refresh()} />
         )}
       </CoverPage>
+      <UpdateNotice />
       {!isDesktop && (
         // Left out of each other's picture: the two lie side by side, and drawing one glass into another is the slowest part of it.
         <div ref={tabs} data-glass-skip="" className="tabs pointer-events-none fixed bottom-(--floating-bottom) z-40 flex items-end justify-center gap-2 *:pointer-events-auto">
