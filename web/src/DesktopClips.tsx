@@ -26,7 +26,8 @@ export function DesktopClips({ bar, player, live, list, overview, clock, selecte
       {bar}
       <div data-live={live ? '' : undefined} className="desktop-clips min-h-0 flex-1">
         {list}
-        <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto [scrollbar-width:none]">
+        {/* As wide as the page, so that the buttons under the video have room to swell. */}
+        <div className="-mr-4 flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto pr-4 [scrollbar-width:none]">
           {/* Only hidden, so that the clip is still where it was. */}
           <div hidden={Boolean(live)}>{player}</div>
           {live && <div className="appear">{live}</div>}
