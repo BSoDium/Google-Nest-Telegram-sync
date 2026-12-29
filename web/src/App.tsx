@@ -5,7 +5,7 @@ import { CrossFade } from '@/components/CrossFade'
 import { GlassPill } from '@/components/GlassPill'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
 import { OVERLAY_TINT, SOLID_PANEL_GLASS } from '@/lib/glassLook'
-import { pageChanged } from '@/lib/redrawGlass'
+import { followScrolling, pageChanged } from '@/lib/redrawGlass'
 import { useSolidGlass } from '@/lib/solidGlass'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useStableCallback } from '@/lib/useStableCallback'
@@ -89,6 +89,8 @@ export function App() {
   // Before the page is shown, so that the tab bar never holds a picture of the one that was there.
   const pageUnderTabs = useCallback(() => pageChanged(tabs.current), [])
   useLayoutEffect(pageUnderTabs, [section, timeline, pageUnderTabs])
+
+  useEffect(followScrolling, [])
 
   // In the list a new clip makes room for itself. Where that can't be seen, it is announced.
   const announce = useStableCallback((arrived: ReadonlySet<number>) => {
@@ -182,7 +184,8 @@ export function App() {
         )}
       </CoverPage>
       {!isDesktop && (
-        <div ref={tabs} className="tabs pointer-events-none fixed bottom-(--floating-bottom) z-40 flex items-end justify-center gap-2 *:pointer-events-auto">
+        // Left out of each other's picture: the two lie side by side, and drawing one glass into another is the slowest part of it.
+        <div ref={tabs} data-glass-skip="" className="tabs pointer-events-none fixed bottom-(--floating-bottom) z-40 flex items-end justify-center gap-2 *:pointer-events-auto">
           <TabBar section={section} onChange={go} />
           {/* Its place is kept, or the bar would move once it is known who is signed in. */}
           <div className="size-[62px] shrink-0">{profile && <div className="appear">{profile}</div>}</div>
