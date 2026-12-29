@@ -6,9 +6,9 @@ Clips is this repository's software, run by one person on their own server, for 
 
 **Where it goes.** Clips are sent to a Telegram channel chosen by the owner. The owner's server keeps the sign-in tokens, an index of the clips, thumbnails and a cache of recent videos. The web app is reached through the owner's private Tailscale network. Camera data is not sold, used for advertising, or shared with anyone else.
 
-**How long it is kept.** Clips stay in the Telegram channel until they are deleted there, or until they reach the age limit set in the app. The video cache has a size limit, and older videos are removed from it.
+**How long it is kept.** Clips stay in the Telegram channel until they are deleted there, or until they reach the age limit set in the app or the channel's own auto-delete timer. The video cache has a size limit, and older videos are removed from it.
 
-**Removing access.** The owner can withdraw the app's access to their Google account at any time on [Google's third-party connections page](https://myaccount.google.com/connections), and delete the server's data.
+**Removing access.** The owner can remove the sign-in given to Clips at any time on [Google's third-party connections page](https://myaccount.google.com/connections). The clip sync uses a separate token, described in the [README](README.md#getting-your-credentials), which stays on the server until the owner deletes it. The owner can also delete the server's data.
 
 **Other copies.** Anyone who runs their own copy of this software is responsible for the data it handles.
 
