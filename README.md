@@ -1,16 +1,16 @@
 # Clips for Google Nest cameras
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/app-dark.jpg">
-  <img src="docs/app-light.jpg" alt="The web app: a clip playing above the timeline of the day" width="190" align="right">
-</picture>
-
 Nest cameras without a subscription only keep their recordings for a few hours. Clips runs on a computer that stays on, and sends each recording to a private Telegram channel, where it stays.
 
 You can also add:
 
-- **A web app**, to browse the clips as a timeline on your phone.
+- **A web app**, to browse the clips as a timeline on your phone or computer.
 - **Live view**, to watch the camera from that app.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/app-dark.webp">
+  <img src="docs/app-light.webp" alt="The web app on a computer and on a phone: the timeline of the day beside a clip from the living room" width="100%">
+</picture>
 
 ## What you need
 
@@ -90,4 +90,4 @@ To run your own changes, use `docker compose up -d --build`.
 
 ## Credits
 
-A fork of [google-nest-telegram-sync](https://github.com/TamirMa/google-nest-telegram-sync) by [@TamirMa](https://github.com/TamirMa), built on [glocaltokens](https://github.com/leikoilja/glocaltokens). The glass controls are from [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) (MIT). See also the [privacy policy](PRIVACY.md).
+A fork of [google-nest-telegram-sync](https://github.com/TamirMa/google-nest-telegram-sync) by [@TamirMa](https://github.com/TamirMa), built on [glocaltokens](https://github.com/leikoilja/glocaltokens). The sample footage in the pictures is made from free [Pexels](https://www.pexels.com) photos. The glass controls are from [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) (MIT). See also the [privacy policy](PRIVACY.md).
