@@ -14,7 +14,7 @@ interface Props {
   onLive: () => void
 }
 
-const CAPSULE = 'h-8 overflow-clip rounded-full bg-black/55 text-sm font-medium text-white backdrop-blur-md'
+const CAPSULE = 'h-8 overflow-clip rounded-full border border-white/15 bg-black/45 text-sm font-medium text-white backdrop-blur-xl backdrop-saturate-150'
 
 /** In the corner of the video: when the clip is from, with the way back to live view beside it. Both shrink into one capsule that says so while it is live. */
 export function FeedStatus({ when, live, onAir, onLive }: Props) {
@@ -36,7 +36,7 @@ export function FeedStatus({ when, live, onAir, onLive }: Props) {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1, transition: FADE_IN }}
               exit={{ opacity: 0, transition: FADE_OUT }}
-              className="flex h-8 items-center gap-2 px-3 whitespace-nowrap tabular-nums"
+              className="flex h-7.5 items-center gap-2 px-3 whitespace-nowrap tabular-nums"
             >
               {live && (
                 <span aria-hidden className="relative size-2">
@@ -56,10 +56,10 @@ export function FeedStatus({ when, live, onAir, onLive }: Props) {
         tabIndex={live ? -1 : undefined}
         onClick={onLive}
         data-away={live || undefined}
-        className={cn(CAPSULE, 'to-live shrink-0 hover:bg-black/75')}
+        className={cn(CAPSULE, 'to-live shrink-0 hover:bg-black/65')}
       >
         <Glide away={live}>
-          <span className="flex h-8 items-center gap-2 px-3 whitespace-nowrap">
+          <span className="flex h-7.5 items-center gap-2 px-3 whitespace-nowrap">
             <span aria-hidden className="size-2 rounded-full bg-white/55" />
             Back to live
           </span>
