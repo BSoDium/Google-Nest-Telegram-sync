@@ -32,10 +32,10 @@ export function useBookmarks() {
   }, [reload])
 
   /** Rejects if it could not be saved. */
-  const change = useCallback(async (clip: Clip, position: number, on: boolean) => {
-    setClips((current) => withBookmark(current, clip, position, on))
+  const change = useCallback(async (clip: Clip, position: number, on: boolean, label?: string) => {
+    setClips((current) => withBookmark(current, clip, position, on, label))
     try {
-      await settle(changeBookmark(clip.id, position, on))
+      await settle(changeBookmark(clip.id, position, on, label))
     } catch (error) {
       reload()
       throw error
@@ -45,13 +45,19 @@ export function useBookmarks() {
   const bookmarked = useMemo(() => new Set(clips.map((clip) => clip.id)), [clips])
   const of = (id: number) => clips.find((clip) => clip.id === id)?.bookmarks ?? NONE
 
-  return { clips, bookmarked, of, change, reload }
+  const labelOf = (id: number, position: number) => clips.find((clip) => clip.id === id)?.labels[position] ?? ''
+
+  return { clips, bookmarked, of, labelOf, change, reload }
 }
 
-export function withBookmark(clips: BookmarkedClip[], clip: Clip, position: number, on: boolean): BookmarkedClip[] {
+export function withBookmark(clips: BookmarkedClip[], clip: Clip, position: number, on: boolean, label?: string): BookmarkedClip[] {
   const others = clips.filter(({ id }) => id !== clip.id)
-  const kept = (clips.find(({ id }) => id === clip.id)?.bookmarks ?? []).filter((mark) => mark !== position)
+  const before = clips.find(({ id }) => id === clip.id)
+  const kept = (before?.bookmarks ?? []).filter((mark) => mark !== position)
   const bookmarks = on ? [...kept, position].sort((a, b) => a - b) : kept
   if (!bookmarks.length) return others
-  return [...others, { ...clip, bookmarks }].sort((a, b) => b.startedAt - a.startedAt || b.id - a.id)
+  const { [position]: current, ...labels } = before?.labels ?? {}
+  const name = on && (label ?? current)
+  if (name) labels[position] = name
+  return [...others, { ...clip, bookmarks, labels }].sort((a, b) => b.startedAt - a.startedAt || b.id - a.id)
 }

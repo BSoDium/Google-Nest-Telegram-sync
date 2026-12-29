@@ -2,6 +2,7 @@ import { Bookmark } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CrossFade } from '@/components/CrossFade'
+import { isDialogOpen } from '@/lib/dialogs'
 import { hapticTick } from '@/lib/haptics'
 import { reportConnectionTrouble } from '@/lib/serverReachability'
 import { useStableCallback } from '@/lib/useStableCallback'
@@ -79,7 +80,7 @@ export function Player({ clip, clock, autoPlay, moment, bookmarks, onBookmark, o
 
   const onKeyDown = useStableCallback((event: KeyboardEvent) => {
     const { target } = event
-    if (covered || event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]') || !(target instanceof Element)) return
+    if (covered || event.ctrlKey || event.metaKey || event.altKey || isDialogOpen() || !(target instanceof Element)) return
     const act = {
       ' ': () => !target.closest(HAS_SPACE_KEY) && !event.repeat && togglePlaying(video.current),
       ArrowLeft: () => !target.closest(HAS_ARROW_KEYS) && skip(video.current, -SKIP_S),

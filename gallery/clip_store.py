@@ -17,6 +17,7 @@ CREATE INDEX IF NOT EXISTS clips_by_time ON clips (started_at, message_id);
 CREATE TABLE IF NOT EXISTS bookmarks (
     message_id INTEGER NOT NULL,
     position_ms INTEGER NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (message_id, position_ms)
 );
 CREATE TABLE IF NOT EXISTS deleted_clips (
@@ -60,6 +61,10 @@ class ClipStore:
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         self._db = sqlite3.connect(path)
         self._db.executescript(SCHEMA)
+        # Bookmarks had no names at first.
+        if "label" not in {row[1] for row in self._db.execute("PRAGMA table_info(bookmarks)")}:
+            with self._db:
+                self._db.execute("ALTER TABLE bookmarks ADD COLUMN label TEXT NOT NULL DEFAULT ''")
 
     def save(self, clip: Clip) -> None:
         with self._db:
@@ -97,23 +102,27 @@ class ClipStore:
     def last_deleted_at(self) -> Optional[int]:
         return self._db.execute("SELECT MAX(deleted_at) FROM deleted_clips").fetchone()[0]
 
-    def add_bookmark(self, message_id: int, position_ms: int) -> None:
+    def add_bookmark(self, message_id: int, position_ms: int, label: Optional[str] = None) -> None:
+        """Without a `label`, one that is there already keeps its own."""
         with self._db:
-            self._db.execute("INSERT OR IGNORE INTO bookmarks VALUES (?, ?)", (message_id, position_ms))
+            self._db.execute(
+                "INSERT INTO bookmarks (message_id, position_ms, label) VALUES (?, ?, COALESCE(?, '')) "
+                "ON CONFLICT DO UPDATE SET label = COALESCE(?, label)", (message_id, position_ms, label, label))
 
     def remove_bookmark(self, message_id: int, position_ms: int) -> None:
         with self._db:
             self._db.execute("DELETE FROM bookmarks WHERE message_id = ? AND position_ms = ?", (message_id, position_ms))
 
-    def bookmarks(self) -> list[tuple[Clip, list[int]]]:
-        """The clips with bookmarks, newest first, and where in the clip those are."""
-        positions: dict[int, list[int]] = {}
-        for message_id, position in self._db.execute("SELECT message_id, position_ms FROM bookmarks ORDER BY position_ms"):
-            positions.setdefault(message_id, []).append(position)
+    def bookmarks(self) -> list[tuple[Clip, dict[int, str]]]:
+        """The clips with bookmarks, newest first, and the label at each marked position in the clip."""
+        labels: dict[int, dict[int, str]] = {}
+        for message_id, position, label in self._db.execute(
+                "SELECT message_id, position_ms, label FROM bookmarks ORDER BY position_ms"):
+            labels.setdefault(message_id, {})[position] = label
         rows = self._db.execute(
             f"SELECT {COLUMNS} FROM clips WHERE message_id IN (SELECT message_id FROM bookmarks) "
             "ORDER BY started_at DESC, message_id DESC")
-        return [(clip, positions[clip.message_id]) for clip in (Clip(*row) for row in rows)]
+        return [(clip, labels[clip.message_id]) for clip in (Clip(*row) for row in rows)]
 
     def get(self, message_id: int) -> Optional[Clip]:
         row = self._db.execute(

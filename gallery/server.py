@@ -29,6 +29,7 @@ TELEGRAM_ANSWER_SECONDS = 5
 MAX_CURSOR = 2 ** 63 - 1
 # The length of a video is not exactly that of its event.
 BOOKMARK_SLACK_MS = 5000
+MAX_LABEL_LENGTH = 60
 SECURITY_HEADERS = {
     "Content-Security-Policy": "; ".join((
         "default-src 'self'",
@@ -190,7 +191,9 @@ async def forget_footage(_request: web.Request) -> web.Response:
 
 def _bookmarks_json(library: Library) -> web.Response:
     return web.json_response(
-        {"clips": [{**_clip_json(clip), "bookmarks": positions} for clip, positions in library.store.bookmarks()]},
+        {"clips": [{**_clip_json(clip), "bookmarks": list(labels),
+                    "labels": {position: label for position, label in labels.items() if label}}
+                   for clip, labels in library.store.bookmarks()]},
         headers={"Cache-Control": REVALIDATE})
 
 
@@ -198,13 +201,27 @@ async def list_bookmarks(request: web.Request) -> web.Response:
     return _bookmarks_json(request.app[LIBRARY])
 
 
+async def _bookmark_label(request: web.Request) -> Optional[str]:
+    if not request.can_read_body:
+        return None
+    try:
+        label = " ".join((await request.json())["label"].split())
+    except (ValueError, KeyError, AttributeError, TypeError):
+        raise web.HTTPBadRequest(text="the label could not be read")
+    if len(label) > MAX_LABEL_LENGTH:
+        raise web.HTTPBadRequest(text="the label is too long")
+    return label
+
+
 async def add_bookmark(request: web.Request) -> web.Response:
+    """Also names one, with a `label` in the body."""
     clip = _requested_clip(request)
     position = int(request.match_info["position"])
     if position > clip.duration_ms + BOOKMARK_SLACK_MS:
         raise web.HTTPBadRequest(text="after the end of the clip")
+    label = await _bookmark_label(request)
     library = request.app[LIBRARY]
-    library.store.add_bookmark(clip.message_id, position)
+    library.store.add_bookmark(clip.message_id, position, label)
     return _bookmarks_json(library)
 
 

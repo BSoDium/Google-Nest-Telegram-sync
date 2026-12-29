@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { CrossFade } from '@/components/CrossFade'
 import { GlassPill } from '@/components/GlassPill'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
+import { isDialogOpen } from '@/lib/dialogs'
 import { OVERLAY_TINT, SOLID_PANEL_GLASS } from '@/lib/glassLook'
 import { followScrolling, pageChanged } from '@/lib/redrawGlass'
 import { useSolidGlass } from '@/lib/solidGlass'
@@ -158,7 +159,7 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey || covered || document.querySelector('dialog[open]')) return
+      if (event.ctrlKey || event.metaKey || event.altKey || covered || isDialogOpen()) return
       // From live view, the clip that was there before comes first.
       if (live && shown && (event.key === 'j' || event.key === 'k')) return play(shown)
       if (event.key === 'j' && older) play(older)
@@ -210,11 +211,20 @@ export function App() {
   // A phone has them at the top of its page of days.
   const findBookmarks = () => (isDesktop ? setShowsBookmarks(true) : go('days'))
 
+  const nameBookmark = useStableCallback((clip: Clip, position: number, label: string) => changeBookmark(clip, position, true, label))
+
   const bookmark = (clip: Clip, position: number, on: boolean) => {
+    const label = bookmarks.labelOf(clip.id, position)
     if (on && clock && !(isDesktop && showsBookmarks)) {
       toast(`Bookmarked ${clock.timeWithSeconds(clip.startedAt + position)}`, { id: 'bookmark', action: { label: 'Show all', onAction: findBookmarks } })
+    } else if (!on && label) {
+      toast(`Removed “${label}”`, { id: 'bookmark', action: { label: 'Undo', onAction: () => changeBookmark(clip, position, true, label) } })
     }
-    bookmarks.change(clip, position, on).catch((error: unknown) => {
+    changeBookmark(clip, position, on)
+  }
+
+  const changeBookmark = (clip: Clip, position: number, on: boolean, label?: string) => {
+    bookmarks.change(clip, position, on, label).catch((error: unknown) => {
       console.warn('Could not change the bookmark', error)
       toast(on ? 'The bookmark was not saved' : 'The bookmark was not removed', { id: 'bookmark' })
     })
@@ -256,7 +266,7 @@ export function App() {
         {section === 'live' ? (
           <LivePage onBack={back} />
         ) : section === 'days' ? (
-          <DaysPage days={overview?.days ?? []} cameras={overview?.cameras ?? []} today={clock?.dayOf(Date.now()) ?? ''} clock={clock} bookmarks={bookmarks.clips} onPlayMoment={playMoment} onPick={(day) => void pickDay(day)} onBack={back} />
+          <DaysPage days={overview?.days ?? []} cameras={overview?.cameras ?? []} today={clock?.dayOf(Date.now()) ?? ''} clock={clock} bookmarks={bookmarks.clips} onPlayMoment={playMoment} onNameMoment={nameBookmark} onPick={(day) => void pickDay(day)} onBack={back} />
         ) : settings}
       </CoverPage>
       <CoverPanel open={panel} shown={alreadyShown} label="Settings" onClose={closePanel}>{settings}</CoverPanel>
@@ -355,6 +365,7 @@ export function App() {
             selected={shown}
             bookmarks={bookmarks.clips}
             onPlayMoment={playMoment}
+            onNameMoment={nameBookmark}
             showsBookmarks={showsBookmarks}
             onShowBookmarks={setShowsBookmarks}
             onPick={pickClip}
