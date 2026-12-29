@@ -17,7 +17,7 @@ interface Props {
   className?: string
 }
 
-/** Text that can be typed in where it stands, and looks no different then. Text that is too long fades at the edges and glides along with the cursor. */
+/** Text that can be typed in where it stands, and looks no different then, except that the fallback turns grey. Text that is too long fades at the edges and glides along with the cursor. */
 export function EditableTitle({ value, fallback, label, maxLength, onChange, className }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const scroll = useRef({ at: 0, to: 0, selecting: false, run: undefined as AnimationPlaybackControls | undefined })
@@ -118,7 +118,7 @@ export function EditableTitle({ value, fallback, label, maxLength, onChange, cla
         follow()
         if (typed !== value) onChange(typed)
       }}
-      className={cn('editable-title block w-full cursor-text bg-transparent p-0 outline-none placeholder:text-inherit placeholder:opacity-100', className)}
+      className={cn('editable-title block w-full cursor-text bg-transparent p-0 outline-none placeholder:text-inherit placeholder:opacity-100 placeholder:transition-colors placeholder:duration-(--quick) focus:placeholder:text-muted', className)}
     />
   )
 }
