@@ -95,8 +95,8 @@ interface ClipActionsProps extends Pick<Props, 'onOlder' | 'onNewer'> {
   fileName: string
 }
 
-const SOLID_BAR = 'flex shrink-0 items-center rounded-full border border-black/10 bg-white p-1 dark:border-white/15 dark:bg-[#1c1c1e]'
-const SOLID_ITEM = 'press flex size-10 items-center justify-center rounded-full hover:bg-foreground/8 disabled:opacity-40'
+export const SOLID_BAR = 'flex shrink-0 items-center rounded-full border border-black/10 bg-white p-1 dark:border-white/15 dark:bg-[#1c1c1e]'
+export const SOLID_ITEM = 'press flex size-10 items-center justify-center rounded-full hover:bg-foreground/8 disabled:opacity-40'
 
 function ClipActions({ downloadUrl, fileName, onOlder, onNewer }: ClipActionsProps) {
   const solid = useSolidGlass()

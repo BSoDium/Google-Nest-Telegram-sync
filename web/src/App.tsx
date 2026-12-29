@@ -1,4 +1,4 @@
-import { CalendarDays, Settings2 } from 'lucide-react'
+import { CalendarDays, Settings2, Video } from 'lucide-react'
 import { animate, motion } from 'motion/react'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CrossFade } from '@/components/CrossFade'
@@ -13,6 +13,7 @@ import type { Clip } from './api.ts'
 import { ClipList } from './ClipList.tsx'
 import { CoverPage } from './CoverPage.tsx'
 import { DaysPage } from './DaysPage.tsx'
+import { LivePage } from './LivePage.tsx'
 import { FADE_IN, FADE_OUT } from './motion.ts'
 import { Player } from './Player.tsx'
 import { usePlayNext } from './preferences.ts'
@@ -167,6 +168,7 @@ export function App() {
     <div className="relative z-10 flex h-18 shrink-0 items-end justify-between gap-4">
       <div className={profile && 'appear min-w-0'}>{profile}</div>
       <div className="flex gap-2">
+        {cornerButton('live', 'Live view', <Video aria-hidden className="size-5" />)}
         {cornerButton('days', 'Go to day', <CalendarDays aria-hidden className="size-5" />)}
         {cornerButton('settings', 'Settings', <Settings2 aria-hidden className="size-5" />)}
       </div>
@@ -177,7 +179,9 @@ export function App() {
   const around = (
     <Fragment key="around">
       <CoverPage section={section} shown={alreadyShown} isDesktop={isDesktop} onCovered={() => setHidden(true)} onArrived={pageUnderTabs}>
-        {section === 'days' ? (
+        {section === 'live' ? (
+          <LivePage onBack={back} />
+        ) : section === 'days' ? (
           <DaysPage days={overview?.days ?? []} today={clock?.dayOf(Date.now()) ?? ''} onPick={(day) => void pickDay(day)} onBack={back} />
         ) : (
           <SettingsPage server={server} playNext={playNext} onPlayNextChange={setPlayNext} onBack={back} onClipsDeleted={() => void refresh()} />

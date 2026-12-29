@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from dataclasses import replace
 from itertools import groupby
 from pathlib import Path
-from typing import Optional
+from typing import Awaitable, Callable, Optional
 
 import pytz
 from aiohttp import web
@@ -14,6 +14,7 @@ from gallery.block_cache import BLOCK_SIZE
 from gallery.clip_store import Clip
 from gallery.identity import IDENTITY_HEADER, signed_in_user
 from gallery.library import Library
+from gallery.live_view import AccessExpired, CameraUnavailable, LiveView, LiveViewFailed
 from gallery.settings import InvalidSetting
 from gallery.telegram_archive import ArchiveUnavailable, ClipDeleted
 from tools import logger
@@ -28,6 +29,7 @@ SETTING_NAMES = {"keepDays": "keep_days", "quality": "quality", "cacheGb": "cach
 
 LIBRARY = web.AppKey("library", Library)
 BACKGROUND = web.AppKey("background", set)
+LIVE = web.AppKey("live", LiveView)
 
 
 def _identity_check(allowed_logins: frozenset[str]):
@@ -282,6 +284,36 @@ async def clear_cache(request: web.Request) -> web.Response:
     return web.json_response(await _settings_json(library))
 
 
+def _live_error(status: int, reason: str) -> web.Response:
+    """Never a 502, 503 or 504: those are how the app recognises that this server itself is down."""
+    return web.json_response({"reason": reason}, status=status, headers={"Cache-Control": "no-store"})
+
+
+def _live_view(field: str, act: Callable[[LiveView, str], Awaitable[dict]]):
+    """Hands `act` that field of the request, and names what went wrong for the app to explain."""
+    async def handler(request: web.Request) -> web.Response:
+        live = request.app.get(LIVE)
+        if live is None:
+            return _live_error(409, "not-set-up")
+        try:
+            value = (await request.json())[field]
+        except (ValueError, KeyError, TypeError):
+            value = None
+        if not isinstance(value, str):
+            raise web.HTTPBadRequest(text=f"{field} is missing")
+        try:
+            return web.json_response(await act(live, value), headers={"Cache-Control": "no-store"})
+        except CameraUnavailable:
+            return _live_error(409, "camera-unavailable")
+        except AccessExpired as error:
+            logger.warning(f"The live view needs access to the camera again: {error}")
+            return _live_error(409, "access-expired")
+        except LiveViewFailed as error:
+            logger.warning(f"The live view failed: {error}")
+            return _live_error(424, "failed")
+    return handler
+
+
 def _run_in_background(app: web.Application, work) -> None:
     async def run() -> None:
         try:
@@ -294,10 +326,16 @@ def _run_in_background(app: web.Application, work) -> None:
     task.add_done_callback(app[BACKGROUND].discard)
 
 
-def create_app(library: Library, allowed_logins: list[str], web_dir: str) -> web.Application:
+def create_app(library: Library, allowed_logins: list[str], web_dir: str, live: Optional[LiveView] = None) -> web.Application:
     app = web.Application(middlewares=[_identity_check(frozenset(login.lower() for login in allowed_logins))])
     app[LIBRARY] = library
     app[BACKGROUND] = set()
+    if live:
+        app[LIVE] = live
+
+        async def close_live(_app: web.Application) -> None:
+            await live.close()
+        app.on_cleanup.append(close_live)
     app.add_routes([
         web.get("/api/clips", list_clips),
         web.get("/api/overview", overview),
@@ -305,6 +343,9 @@ def create_app(library: Library, allowed_logins: list[str], web_dir: str) -> web
         web.get("/api/settings", read_settings),
         web.patch("/api/settings", change_settings),
         web.delete("/api/cache", clear_cache),
+        web.post("/api/live", _live_view("offer", LiveView.start)),
+        web.post("/api/live/extend", _live_view("session", LiveView.extend)),
+        web.post("/api/live/stop", _live_view("session", LiveView.stop)),
         web.get(r"/api/clips/{id:\d{1,15}}/thumbnail", thumbnail),
         web.get(r"/api/clips/{id:\d{1,15}}/video", video),
     ])

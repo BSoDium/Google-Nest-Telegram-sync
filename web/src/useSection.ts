@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-export type Section = 'clips' | 'days' | 'settings'
+const COVERS = ['live', 'days', 'settings'] as const
 
-const sectionInAddress = (): Section => (location.hash === '#settings' ? 'settings' : location.hash === '#days' ? 'days' : 'clips')
+export type Section = 'clips' | (typeof COVERS)[number]
+
+const sectionInAddress = (): Section => COVERS.find((section) => location.hash === `#${section}`) ?? 'clips'
 
 /** Which part of the app is open. In the address, so that the phone's back gesture returns to the clips. */
 export function useSection() {

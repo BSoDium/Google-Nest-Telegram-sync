@@ -100,3 +100,47 @@ export async function changeSettings(changes: SettingChanges, confirmedDeletes =
 
 export const videoUrl = (clip: Clip) => `/api/clips/${clip.id}/video?v=${clip.version}`
 export const thumbnailUrl = (clip: Clip) => `/api/clips/${clip.id}/thumbnail?v=${clip.version}`
+
+export type LiveProblem = 'camera-unavailable' | 'access-expired' | 'not-set-up' | 'failed'
+
+export class LiveError extends Error {
+  readonly problem: LiveProblem
+
+  constructor(problem: LiveProblem) {
+    super(problem)
+    this.problem = problem
+  }
+}
+
+export interface LiveSession {
+  /** Google's name for it, which can change when it is extended. */
+  session: string
+  expiresAt: string
+}
+
+/** Google can take its time, and the server gives up before this. */
+const LIVE_ANSWER_TIMEOUT_MS = 30_000
+
+async function postLive<T>(path: string, body: object, { signal, keepalive }: { signal?: AbortSignal; keepalive?: boolean } = {}): Promise<T> {
+  const timeout = AbortSignal.timeout(LIVE_ANSWER_TIMEOUT_MS)
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    keepalive,
+  }).catch((error: unknown) => {
+    // Not when the viewer left, which says nothing about the server.
+    if (!signal?.aborted) reportConnectionTrouble()
+    throw error
+  })
+  if (isGatewayStatus(response.status)) reportConnectionTrouble()
+  if (response.ok) return response.json() as Promise<T>
+  const { reason } = (await response.json().catch(() => ({}))) as { reason?: LiveProblem }
+  throw new LiveError(reason ?? 'failed')
+}
+
+export const startLive = (offer: string, signal: AbortSignal) => postLive<LiveSession & { camera: string; answer: string }>('/api/live', { offer }, { signal })
+export const extendLive = (session: string) => postLive<LiveSession>('/api/live/extend', { session })
+/** Also sent when the app is closed, which `keepalive` lets it outlive. */
+export const stopLive = (session: string) => postLive<object>('/api/live/stop', { session }, { keepalive: true })

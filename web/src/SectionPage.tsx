@@ -7,11 +7,13 @@ interface Props {
   title: string
   /** Shown where there is no tab bar to leave the page with. */
   onBack?: () => void
+  /** For a picture, which gains from the room that lines of text would be too long in. */
+  roomy?: boolean
   children: ReactNode
 }
 
 /** A page with a large title, which shrinks into a bar at the top once it has scrolled away. */
-export function SectionPage({ title, onBack, children }: Props) {
+export function SectionPage({ title, onBack, roomy = false, children }: Props) {
   const scroller = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const back = useRef<HTMLButtonElement>(null)
@@ -31,7 +33,7 @@ export function SectionPage({ title, onBack, children }: Props) {
   return (
     <>
       <main ref={scroller} aria-label={title} className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain">
-      <div className="mx-auto max-w-2xl pt-[max(1.25rem,calc(env(safe-area-inset-top)+0.5rem))] pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(var(--floating-bottom)+6.5rem)] pl-[max(1rem,env(safe-area-inset-left))]">
+      <div data-roomy={roomy || undefined} className="mx-auto max-w-2xl data-roomy:max-w-6xl pt-[max(1.25rem,calc(env(safe-area-inset-top)+0.5rem))] pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(var(--floating-bottom)+6.5rem)] pl-[max(1rem,env(safe-area-inset-left))]">
         <header className="flex items-center gap-3 pb-5">
           {onBack && (
             <GlassPill>

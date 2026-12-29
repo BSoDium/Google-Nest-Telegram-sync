@@ -140,6 +140,22 @@ The app's settings are kept in `/data/settings.json`:
 
 Clips are matched with the channel at startup and once a day, so a video deleted from Telegram also disappears from the app. That includes videos removed by the channel's auto-delete timer, if it has one.
 
+### Live view
+
+The app can show the camera live, through Google's [Device Access](https://developers.google.com/nest/device-access) program, which has a one-time fee of US$5. The video goes straight from Google to the browser. The first camera with a WebRTC live view is used.
+
+1. In Google Cloud, enable the Smart Device Management API, publish an OAuth consent screen, and create an OAuth client of type "Web application" with the redirect URI `https://www.google.com`. While the consent screen is in testing, the sign-in ends after 7 days.
+2. In the [Device Access Console](https://console.nest.google.com/device-access), create a project with that client ID.
+3. Give it access to the camera and get a refresh token, as described in [Google's guide](https://developers.google.com/nest/device-access/authorize).
+
+| Variable | Purpose |
+| --- | --- |
+| `GOOGLE_DEVICE_ACCESS_PROJECT` | The project ID from the Device Access Console. |
+| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | The OAuth client. |
+| `GOOGLE_OAUTH_REFRESH_TOKEN` | Gives access to the camera: treat it like a password. |
+
+The API can't switch the camera on or off, and doesn't say whether it is off or offline.
+
 The glass controls in `web/src/components/liquid-glass` are from [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) (MIT).
 
 ## Architecture

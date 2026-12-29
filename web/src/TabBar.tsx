@@ -1,4 +1,4 @@
-import { CalendarDays, Clapperboard, Settings2 } from 'lucide-react'
+import { CalendarDays, Clapperboard, Settings2, Video } from 'lucide-react'
 import { GlassTabBar } from '@/components/liquid-glass/glass-tab-bar'
 import { hapticTick } from '@/lib/haptics'
 import { useSolidGlass } from '@/lib/solidGlass'
@@ -8,6 +8,7 @@ import type { Section } from './useSection.ts'
 const ICON = 'p-[3px]'
 const TABS = [
   { value: 'clips', label: 'Clips', icon: <Clapperboard className={ICON} /> },
+  { value: 'live', label: 'Live', icon: <Video className={ICON} /> },
   { value: 'days', label: 'Days', icon: <CalendarDays className={ICON} /> },
   { value: 'settings', label: 'Settings', icon: <Settings2 className={ICON} /> },
 ] as const
