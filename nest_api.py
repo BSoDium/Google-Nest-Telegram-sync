@@ -5,6 +5,10 @@ from models import CameraEvent
 
 import xml.etree.ElementTree as ET
 
+# Without it, Google also leaves out the last second of a video that ends on a whole one.
+DOWNLOAD_MARGIN = datetime.timedelta(milliseconds=100)
+
+
 class NestDoorbellDevice(object):
 
     NEST_API_DOMAIN = "https://nest-camera-frontend.googleapis.com"
@@ -73,7 +77,7 @@ class NestDoorbellDevice(object):
     def download_camera_event(self, camera_event : CameraEvent):
         return self.__download_event_by_time(
             camera_event.start_time,
-            camera_event.end_time
+            camera_event.end_time + DOWNLOAD_MARGIN
         )
 
 

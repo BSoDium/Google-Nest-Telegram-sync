@@ -56,11 +56,14 @@ class CameraEvent(BaseModel):
         )
 
     def clips(self) -> list[CameraEvent]:
-        """The event in parts short enough to send. Those already there keep their start when the event grows."""
+        """The event in parts short enough to send. Those already there keep their start when the event grows.
+
+        Cut on whole seconds: Google drops the last second of a video when it isn't complete.
+        """
         clips = []
         start = self.start_time
         while start < self.end_time:
-            end = min(start + CLIP_LENGTH, self.end_time)
+            end = min((start + CLIP_LENGTH).replace(microsecond=0), self.end_time)
             if self.end_time - end < SHORTEST_CLIP:
                 end = self.end_time
             clips.append(CameraEvent(device=self.device, start_time=start, duration=end - start))
