@@ -126,6 +126,13 @@ class ClipStore:
     def start_times(self) -> list[int]:
         return [row[0] for row in self._db.execute("SELECT started_at FROM clips ORDER BY started_at DESC")]
 
+    def start_times_by_camera(self) -> dict[str, list[int]]:
+        """Oldest first."""
+        times: dict[str, list[int]] = {}
+        for camera, started_at in self._db.execute("SELECT camera, started_at FROM clips ORDER BY started_at"):
+            times.setdefault(camera, []).append(started_at)
+        return times
+
     def totals(self) -> tuple[int, int]:
         """How many clips there are, and their size in bytes."""
         return self._db.execute("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM clips").fetchone()

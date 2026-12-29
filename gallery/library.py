@@ -10,6 +10,7 @@ from gallery.caption import parse_caption
 from gallery.clip_store import Clip, ClipStore
 from gallery.settings import Settings, SettingsStore
 from gallery.telegram_archive import ArchiveUnavailable, ClipDeleted, TelegramArchive
+from gallery.watch_log import WatchLog
 from tools import logger
 
 THUMBNAIL_WIDTH = 640
@@ -62,6 +63,7 @@ class Library:
         self.data_dir = data_dir
         self.timezone = timezone
         self.store = ClipStore(str(root / "clips.sqlite"))
+        self.watch = WatchLog(str(root / "clips.sqlite"))
         self.settings = SettingsStore(str(root / "settings.json"), defaults)
         self.cache = BlockCache(str(root / "video-cache"), self.settings.current.cache_bytes, self._fetch)
         self.last_sync: Optional[datetime.datetime] = None
@@ -145,6 +147,9 @@ class Library:
     def was_deleted(self, camera: str, start_time: datetime.datetime) -> bool:
         return self.store.was_deleted(camera, int(start_time.timestamp() * 1000))
 
+    def note_camera(self, camera: str, is_on: bool) -> None:
+        self.watch.note(camera, is_on, _now_ms())
+
     def expired(self, keep_days: Optional[int]) -> list[int]:
         """The clips that are older than `keep_days`, oldest first. A bookmark keeps a clip."""
         if keep_days is None:
@@ -153,6 +158,9 @@ class Library:
 
     async def expire(self) -> int:
         """Deletes the clips that are past the chosen age, here and on Telegram."""
+        keep_days = self.settings.current.keep_days
+        if keep_days is not None:
+            self.watch.forget_before(_now_ms() - keep_days * MS_PER_DAY)
         if self._archive is None:
             return 0
         deleted = 0

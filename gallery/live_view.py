@@ -6,6 +6,7 @@ from typing import Optional
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
 
+from gallery.empty_offer import empty_offer
 from tools import logger
 
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -13,6 +14,8 @@ GOOGLE_DEVICES_URL = "https://smartdevicemanagement.googleapis.com/v1"
 TIMEOUT = ClientTimeout(total=20)
 # Renewed this long before Google stops accepting it.
 TOKEN_MARGIN_SECONDS = 60
+# How long Google keeps a live view open, unless it is extended.
+SESSION_SECONDS = 5 * 60
 LIVE_STREAM = "sdm.devices.traits.CameraLiveStream"
 INFO = "sdm.devices.traits.Info"
 COMMAND = "sdm.devices.commands.CameraLiveStream."
@@ -70,7 +73,8 @@ class LiveView:
         self._token = ""
         self._token_ends = 0.0
         self._token_lock = asyncio.Lock()
-        self._camera: Optional[Camera] = None
+        self._cameras: list[Camera] = []
+        self._viewed_until = 0.0
 
     async def close(self) -> None:
         if self._session:
@@ -79,29 +83,50 @@ class LiveView:
     async def start(self, offer: str) -> dict:
         camera = await self.find_camera()
         results = await self._command(camera, "GenerateWebRtcStream", {"offerSdp": offer})
+        self._viewed_until = time.monotonic() + SESSION_SECONDS
         return {"camera": camera.name, "answer": results["answerSdp"], "session": results["mediaSessionId"], "expiresAt": results["expiresAt"]}
 
     async def extend(self, session: str) -> dict:
         results = await self._command(await self.find_camera(), "ExtendWebRtcStream", {"mediaSessionId": session})
+        self._viewed_until = time.monotonic() + SESSION_SECONDS
         return {"session": results["mediaSessionId"], "expiresAt": results["expiresAt"]}
 
     async def stop(self, session: str) -> dict:
+        self._viewed_until = 0.0
         return await self._command(await self.find_camera(), "StopWebRtcStream", {"mediaSessionId": session})
 
     async def find_camera(self) -> Camera:
-        """The first camera that can be watched in a browser."""
-        if self._camera is None:
+        """The camera that the app shows live."""
+        return (await self.find_cameras())[0]
+
+    async def is_on(self, camera: Camera) -> bool:
+        """Asks for a live view that nobody watches, as Google only refuses it while the camera is off or offline."""
+        # Someone is watching, so there is no need to ask.
+        if self._cameras and camera == self._cameras[0] and time.monotonic() < self._viewed_until:
+            return True
+        try:
+            results = await self._command(camera, "GenerateWebRtcStream", {"offerSdp": empty_offer()})
+        except CameraUnavailable:
+            return False
+        try:
+            await self._command(camera, "StopWebRtcStream", {"mediaSessionId": results["mediaSessionId"]})
+        except LiveViewFailed as error:
+            logger.warning(f"The check whether the camera is on left a live view open, which Google ends by itself: {error}")
+        return True
+
+    async def find_cameras(self) -> list[Camera]:
+        """Those that can be watched in a browser."""
+        if not self._cameras:
             listed = await self._call("GET", f"enterprises/{self._credentials.project_id}/devices")
             for device in listed.get("devices", []):
                 traits = device.get("traits", {})
                 if "WEB_RTC" in traits.get(LIVE_STREAM, {}).get("supportedProtocols", []):
                     rooms = [parent.get("displayName") for parent in device.get("parentRelations", [])]
                     name = traits.get(INFO, {}).get("customName") or next(filter(None, rooms), "Camera")
-                    self._camera = Camera(device["name"], name)
-                    break
-            else:
+                    self._cameras.append(Camera(device["name"], name))
+            if not self._cameras:
                 raise LiveViewFailed("Google lists no camera with a WebRTC live view")
-        return self._camera
+        return self._cameras
 
     async def _command(self, camera: Camera, name: str, params: dict) -> dict:
         answer = await self._call("POST", f"{camera.path}:executeCommand", {"command": COMMAND + name, "params": params})

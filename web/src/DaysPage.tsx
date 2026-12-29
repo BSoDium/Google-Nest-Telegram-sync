@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react'
-import type { BookmarkedClip, Day } from './api.ts'
+import type { BookmarkedClip, CameraWatch, Day } from './api.ts'
 import { BookmarkCards, type PlayMoment } from './BookmarkCards.tsx'
 import { DayStrip } from './DayStrip.tsx'
 import { SectionPage } from './SectionPage.tsx'
@@ -7,6 +7,7 @@ import { dayLabel, monthLabel, type Clock } from './time.ts'
 
 interface Props {
   days: Day[]
+  cameras: CameraWatch[]
   today: string
   clock: Clock | undefined
   bookmarks: BookmarkedClip[]
@@ -15,7 +16,7 @@ interface Props {
   onBack?: () => void
 }
 
-export function DaysPage({ days, today, clock, bookmarks, onPlayMoment, onPick, onBack }: Props) {
+export function DaysPage({ days, cameras, today, clock, bookmarks, onPlayMoment, onPick, onBack }: Props) {
   const months = new Map<string, Day[]>()
   for (const day of days) {
     const month = day.date.slice(0, 7)
@@ -42,7 +43,7 @@ export function DaysPage({ days, today, clock, bookmarks, onPlayMoment, onPick, 
                       <span className="text-sm text-muted tabular-nums">{minutes.length === 1 ? '1 clip' : `${minutes.length} clips`}</span>
                       <ChevronRight aria-hidden className="-mr-1 size-4 text-muted" />
                     </span>
-                    <DayStrip minutes={minutes} />
+                    <DayStrip date={date} minutes={minutes} cameras={cameras} />
                   </button>
                 </li>
               ))}

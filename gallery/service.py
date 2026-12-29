@@ -9,6 +9,7 @@ from gallery.live_view import Credentials, LiveView
 from gallery.server import create_app
 from gallery.settings import Settings
 from gallery.telegram_archive import TelegramArchive
+from gallery.watch_log import CHECK_EVERY_MS
 from tools import logger
 
 DATA_DIR = os.getenv("DATA_DIR", "/data")
@@ -53,6 +54,16 @@ async def _expire_regularly(library: Library) -> None:
             await library.expire()
         except Exception as error:
             logger.warning(f"Could not delete expired clips, trying again later: {error!r}")
+
+
+async def _note_cameras_regularly(live: LiveView, library: Library) -> None:
+    while True:
+        try:
+            for camera in await live.find_cameras():
+                library.note_camera(camera.name, await live.is_on(camera))
+        except Exception as error:
+            logger.warning(f"Could not check whether the camera is on, trying again later: {error!r}")
+        await asyncio.sleep(CHECK_EVERY_MS / 1000)
 
 
 def _keep_private(folder: str) -> None:
@@ -104,6 +115,8 @@ async def _start_gallery(bot_token: str, channel_id: str, timezone: str) -> tupl
     await runner.setup()
     await _listen(runner)
     kept = [runner]
+    if live:
+        kept.append(asyncio.create_task(_note_cameras_regularly(live, library)))
     if archive:
         kept.append(asyncio.create_task(_keep_archive_in_step(archive, library)))
         kept.append(asyncio.create_task(_expire_regularly(library)))

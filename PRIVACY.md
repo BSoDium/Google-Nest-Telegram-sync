@@ -4,7 +4,7 @@ Clips is this repository's software, run by one person on their own server, for 
 
 **What it uses.** With the owner's permission, it reads their Google Nest cameras: the list of devices, recorded events and video. This data is only used to save the owner's clips and show them to the owner.
 
-**Where it goes.** Clips are sent to a Telegram channel chosen by the owner. The owner's server keeps the sign-in tokens, an index of the clips, thumbnails and a cache of recent videos. The web app is reached through the owner's private Tailscale network. Camera data is not sold, used for advertising, or shared with anyone else.
+**Where it goes.** Clips are sent to a Telegram channel chosen by the owner. The owner's server keeps the sign-in tokens, an index of the clips, thumbnails and a cache of recent videos. If live view is set up, it also keeps when each camera was on and off, for as long as clips are kept. The web app is reached through the owner's private Tailscale network. Camera data is not sold, used for advertising, or shared with anyone else.
 
 **How long it is kept.** Clips stay in the Telegram channel until they are deleted there or in the app, or until they reach the age limit set in the app or the channel's own auto-delete timer. Deleting a clip in the app also removes it from the server and from the browsers that played it. For a week, the server remembers when that clip was recorded, so that it isn't saved again. Google keeps its own copy for as long as its service says. The video cache has a size limit, and older videos are removed from it.
 

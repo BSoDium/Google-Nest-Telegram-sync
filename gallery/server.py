@@ -146,7 +146,7 @@ def _end_of_day(day: str, timezone: str) -> tuple[int, int]:
 
 
 async def overview(request: web.Request) -> web.Response:
-    """Every day that has clips, with the minute of the day at which each one starts."""
+    """Every day that has clips, with the minute of the day at which each one starts, and when each camera was on."""
     library = request.app[LIBRARY]
     timezone = pytz.timezone(library.timezone)
     times = (datetime.datetime.fromtimestamp(ms / 1000, timezone) for ms in library.store.start_times())
@@ -156,7 +156,7 @@ async def overview(request: web.Request) -> web.Response:
     ]
     return web.json_response(
         {"timezone": library.timezone, "archiveConnected": library.archive_connected, "days": days,
-         "lastDeletedAt": library.store.last_deleted_at()},
+         "cameras": library.watch.by_day(timezone, library.store.start_times_by_camera()), "lastDeletedAt": library.store.last_deleted_at()},
         headers={"Cache-Control": REVALIDATE})
 
 
