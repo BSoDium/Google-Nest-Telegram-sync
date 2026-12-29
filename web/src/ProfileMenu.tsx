@@ -2,6 +2,7 @@ import { Dialog } from 'radix-ui'
 import { useEffect, useState, type ReactNode } from 'react'
 import { GlassMorph } from '@/components/GlassMorph'
 import { TailscaleLogo } from '@/components/TailscaleLogo'
+import { onServerBack } from '@/lib/serverReachability'
 import { fetchMe, type Me, type User } from './api.ts'
 import { agoLabel, initials, sizeLabel } from './format.ts'
 
@@ -18,7 +19,9 @@ export function useMe(): Me | undefined {
     load()
     const timer = setInterval(load, REFRESH_MS)
     document.addEventListener('visibilitychange', load)
+    const stopListening = onServerBack(load)
     return () => {
+      stopListening()
       clearInterval(timer)
       document.removeEventListener('visibilitychange', load)
     }

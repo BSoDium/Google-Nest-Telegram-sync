@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from '@/components/liquid-glass/glass-button-group'
 import { CrossFade } from '@/components/CrossFade'
 import { useSolidGlass } from '@/lib/solidGlass'
+import { reportConnectionTrouble } from '@/lib/serverReachability'
 import { thumbnailUrl, videoUrl, type Clip } from './api.ts'
 import { FADE_IN, FADE_OUT } from './motion.ts'
 import { dayLabel, type Clock } from './time.ts'
@@ -49,7 +50,10 @@ export function Player({ clip, clock, autoPlay, covered, archiveConnected, onNew
           playsInline
           preload={autoPlay ? 'auto' : 'metadata'}
           onEnded={onEnded}
-          onError={() => setFailedUrl(url)}
+          onError={() => {
+            setFailedUrl(url)
+            reportConnectionTrouble()
+          }}
           className="size-full"
         />
         <AnimatePresence>

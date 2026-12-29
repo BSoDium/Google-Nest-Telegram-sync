@@ -213,7 +213,7 @@ export function App() {
                 </div>
               ) : failed ? (
                 <>
-                  <p>The server can't be reached. Check that Tailscale is on.</p>
+                  <p>The clips couldn't be loaded.</p>
                   <button type="button" onClick={() => void refresh()} className="press rounded-full bg-surface px-4 py-2 text-sm font-medium">Try again</button>
                 </>
               ) : (

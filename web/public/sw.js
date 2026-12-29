@@ -9,22 +9,39 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+// With Tailscale off the request usually hangs rather than fails, and the page would stay blank until it gives up.
+const PAGE_TIMEOUT_MS = 3000;
+// What Tailscale Serve answers when it is up but the app behind it is not.
+const GATEWAY_STATUSES = [502, 503, 504];
+
+// The timeout covers the wait for headers only: aborting later would cut a slow page off halfway.
+async function fetchPage(request) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PAGE_TIMEOUT_MS);
+  try {
+    return await fetch(request, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function pageFromNetwork(request) {
   const cache = await caches.open(CACHE);
+  const stored = await cache.match('/');
+  if (!stored) return fetch(request);
   try {
-    const response = await fetch(request);
+    const response = await fetchPage(request);
+    if (GATEWAY_STATUSES.includes(response.status)) return stored;
     if (response.ok) {
-      const previous = await cache.match('/').then((page) => page?.text());
+      const previous = await stored.clone().text();
       const html = await response.clone().text();
       // A new release has new asset names, so the old ones are no longer needed.
       if (previous !== html) await Promise.all((await cache.keys()).map((key) => cache.delete(key)));
       await cache.put('/', new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
     }
     return response;
-  } catch (error) {
-    const stored = await cache.match('/');
-    if (stored) return stored;
-    throw error;
+  } catch {
+    return stored;
   }
 }
 

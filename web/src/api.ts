@@ -1,3 +1,8 @@
+import { isGatewayStatus, reportConnectionTrouble } from '@/lib/serverReachability'
+
+// With Tailscale off a request can hang for minutes instead of failing.
+const ANSWER_TIMEOUT_MS = 12_000
+
 export interface Clip {
   id: number
   camera: string
@@ -55,8 +60,20 @@ export interface Settings {
 
 export type SettingChanges = Partial<Pick<Settings, 'keepDays' | 'quality' | 'cacheGb'>>
 
-async function getJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, init)
+/** A fetch that says when the server can't be reached. */
+async function ask(path: string, init?: RequestInit): Promise<Response> {
+  try {
+    const response = await fetch(path, init)
+    if (isGatewayStatus(response.status)) reportConnectionTrouble()
+    return response
+  } catch (error) {
+    reportConnectionTrouble()
+    throw error
+  }
+}
+
+async function getJson<T>(path: string, init: RequestInit = { signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS) }): Promise<T> {
+  const response = await ask(path, init)
   if (!response.ok) throw new Error(`${path} answered ${response.status}`)
   return response.json() as Promise<T>
 }
@@ -72,7 +89,7 @@ export const clearCache = () => getJson<Settings>('/api/cache', { method: 'DELET
 
 /** The new settings, or how many clips the change would delete if that is more than `confirmedDeletes`. */
 export async function changeSettings(changes: SettingChanges, confirmedDeletes = 0): Promise<Settings | { deletes: number }> {
-  const response = await fetch('/api/settings', {
+  const response = await ask('/api/settings', {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...changes, confirmedDeletes }),
