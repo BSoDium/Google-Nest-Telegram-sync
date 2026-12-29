@@ -1,87 +1,84 @@
 import { AnimatePresence, motion, useIsPresent, useReducedMotion, type Variants } from 'motion/react'
-import { useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { redrawGlass } from '@/lib/redrawGlass'
-import { FADE_IN, FADE_OUT, GLIDE, GLIDE_AWAY, NONE } from './motion.ts'
+import { FADE_IN, FADE_OUT, GLIDE, NONE } from './motion.ts'
+import type { Section } from './useSection.ts'
 
 /** Whether the browser has already shown this change, as some do while their back gesture is made. */
 type Shown = boolean
 
-// Written as `transform` rather than `x`, which lets the browser move the pages by itself while the settings are being built.
-const SLIDE: Variants = {
-  closed: (shown: Shown) => ({ transform: 'translateX(100%)', transition: shown ? NONE : GLIDE_AWAY }),
-  open: { transform: 'translateX(0%)', transition: GLIDE, transitionEnd: { transform: 'none' } },
-}
 const RISE: Variants = {
   closed: (shown: Shown) => ({ opacity: 0, transform: 'translateY(16px)', transition: shown ? NONE : FADE_OUT }),
   open: { opacity: 1, transform: 'translateY(0px)', transition: { default: GLIDE, opacity: FADE_IN }, transitionEnd: { transform: 'none' } },
 }
-const FADE: Variants = {
-  closed: (shown: Shown) => ({ opacity: 0, transition: shown ? NONE : FADE_OUT }),
-  open: { opacity: 1, transition: FADE_IN },
+// Tabs of a native app change at once: the new page covers the old one from its first frame, and only its contents soften the cut.
+const SWITCH: Variants = {
+  closed: { opacity: 0, transition: NONE },
+  open: { opacity: 1, transition: NONE },
 }
-const BEHIND: Variants = {
-  open: (shown: Shown) => ({ transform: 'translateX(0%)', transition: shown ? NONE : GLIDE_AWAY, transitionEnd: { transform: 'none' } }),
-  covered: { transform: 'translateX(-20%)', transition: GLIDE },
-  still: { transform: 'none', transition: NONE },
+const CONTENTS: Variants = {
+  closed: { opacity: 0, transition: NONE },
+  open: { opacity: 1, transition: FADE_OUT },
 }
 
 interface Props {
-  open: boolean
+  section: Section
   shown: Shown
   isDesktop: boolean
+  /** The page has arrived, and hides the clips completely. */
+  onCovered: () => void
+  /** It has stopped changing. */
+  onArrived: () => void
+  /** The page of the open section, or nothing for the clips. */
   children: ReactNode
 }
 
-/** A page over the clips: slides in from the side on a phone, rises into place on a large screen. */
-export function CoverPage({ open, shown, ...props }: Props) {
+/** A page over the clips: changes in place under a phone's tab bar, rises into place on a large screen. */
+export function CoverPage({ section, shown, isDesktop, onCovered, onArrived, children }: Props) {
   return (
     <AnimatePresence initial={false} custom={shown}>
-      {open && <Cover {...props} />}
+      {section !== 'clips' && (
+        <Cover key={section} isDesktop={isDesktop} onCovered={onCovered} onArrived={onArrived}>
+          {children}
+        </Cover>
+      )}
     </AnimatePresence>
   )
 }
 
-function Cover({ isDesktop, children }: Pick<Props, 'isDesktop' | 'children'>) {
-  const cover = useRef<HTMLDivElement>(null)
+function Cover({ isDesktop, onCovered, onArrived, children }: Pick<Props, 'isDesktop' | 'onCovered' | 'onArrived' | 'children'>) {
   const present = useIsPresent()
   const reducedMotion = useReducedMotion()
-  const slides = !isDesktop && !reducedMotion
+  const cover = useRef<HTMLDivElement>(null)
+  const rises = isDesktop && !reducedMotion
+
+  // Without an animation to wait for, the clips are covered from the first frame.
+  useLayoutEffect(() => {
+    if (!rises) onCovered()
+  }, [])
+
   return (
     <motion.div
       ref={cover}
-      data-glass-skip=""
-      // From the moment it leaves, taps reach the clips.
+      data-glass-layer=""
+      // From the moment it leaves, taps reach what is behind it.
       inert={!present}
-      initial="closed"
+      variants={rises ? RISE : SWITCH}
+      initial={rises ? 'closed' : 'open'}
       animate="open"
       exit="closed"
-      onAnimationComplete={() => redrawGlass(cover.current)}
-      className="fixed inset-0 z-30 overflow-clip"
+      onAnimationComplete={(state) => {
+        if (state === 'open' && rises) onCovered()
+        redrawGlass(cover.current)
+        onArrived()
+      }}
+      className="fixed inset-0 z-30 overflow-clip bg-background"
     >
-      {slides && <motion.div aria-hidden variants={FADE} className="absolute inset-0 bg-black/40" />}
-      <motion.div variants={slides ? SLIDE : reducedMotion ? FADE : RISE} className="absolute inset-0">
-        {children}
-      </motion.div>
+      {rises ? children : (
+        <motion.div variants={CONTENTS} initial="closed" animate="open" onAnimationComplete={onArrived} className="absolute inset-0">
+          {children}
+        </motion.div>
+      )}
     </motion.div>
-  )
-}
-
-/** The clips, which step aside for a page that slides over them. */
-export function PageBehind({ covered, shown, isDesktop, className, children }: { covered: boolean; shown: Shown; isDesktop: boolean; className: string; children: ReactNode }) {
-  const page = useRef<HTMLElement>(null)
-  const reducedMotion = useReducedMotion()
-  return (
-    <motion.main
-      ref={page}
-      inert={covered}
-      custom={shown}
-      variants={BEHIND}
-      initial={false}
-      animate={isDesktop || reducedMotion ? 'still' : covered ? 'covered' : 'open'}
-      onAnimationComplete={() => redrawGlass(page.current)}
-      className={className}
-    >
-      {children}
-    </motion.main>
   )
 }

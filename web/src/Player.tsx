@@ -1,7 +1,9 @@
 import { ChevronDown, ChevronUp, Download } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
+import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from '@/components/liquid-glass/glass-button-group'
 import { CrossFade } from '@/components/CrossFade'
+import { useSolidGlass } from '@/lib/solidGlass'
 import { thumbnailUrl, videoUrl, type Clip } from './api.ts'
 import { FADE_IN, FADE_OUT } from './motion.ts'
 import { dayLabel, type Clock } from './time.ts'
@@ -19,8 +21,6 @@ interface Props {
   onOlder: (() => void) | undefined
   onEnded: () => void
 }
-
-const STEP_BUTTON = 'press flex size-11 items-center justify-center rounded-full hover:bg-surface disabled:opacity-30'
 
 export function Player({ clip, clock, autoPlay, covered, archiveConnected, onNewer, onOlder, onEnded }: Props) {
   const video = useRef<HTMLVideoElement>(null)
@@ -80,16 +80,40 @@ export function Player({ clip, clock, autoPlay, covered, archiveConnected, onNew
             </p>
           </CrossFade>
         </div>
-        <a href={url} download={`${clock.dayOf(clip.startedAt)} ${clock.timeWithSeconds(clip.startedAt).replaceAll(':', '.')}.mp4`} aria-label="Download clip" title="Download clip" className={STEP_BUTTON}>
-          <Download aria-hidden className="size-5" />
-        </a>
-        <button type="button" aria-label="Older clip" title="Older clip (J)" disabled={!onOlder} onClick={onOlder} className={STEP_BUTTON}>
-          <ChevronDown aria-hidden className="size-6" />
-        </button>
-        <button type="button" aria-label="Newer clip" title="Newer clip (K)" disabled={!onNewer} onClick={onNewer} className={STEP_BUTTON}>
-          <ChevronUp aria-hidden className="size-6" />
-        </button>
+        <ClipActions downloadUrl={url} fileName={`${clock.dayOf(clip.startedAt)} ${clock.timeWithSeconds(clip.startedAt).replaceAll(':', '.')}.mp4`} onOlder={onOlder} onNewer={onNewer} />
       </div>
     </div>
+  )
+}
+
+interface ClipActionsProps extends Pick<Props, 'onOlder' | 'onNewer'> {
+  downloadUrl: string
+  fileName: string
+}
+
+const SOLID_BAR = 'flex shrink-0 items-center rounded-full border border-black/10 bg-white p-1 dark:border-white/15 dark:bg-[#1c1c1e]'
+const SOLID_ITEM = 'press flex size-10 items-center justify-center rounded-full hover:bg-foreground/8 disabled:opacity-40'
+
+function ClipActions({ downloadUrl, fileName, onOlder, onNewer }: ClipActionsProps) {
+  const solid = useSolidGlass()
+  const link = { href: downloadUrl, download: fileName, 'aria-label': 'Download clip', title: 'Download clip' }
+  const older = { 'aria-label': 'Older clip', title: 'Older clip (J)', disabled: !onOlder, onClick: onOlder }
+  const newer = { 'aria-label': 'Newer clip', title: 'Newer clip (K)', disabled: !onNewer, onClick: onNewer }
+  if (solid) {
+    return (
+      <div role="group" aria-label="Clip" className={SOLID_BAR}>
+        <a {...link} className={SOLID_ITEM}><Download aria-hidden className="size-4.5" /></a>
+        <button type="button" {...older} className={SOLID_ITEM}><ChevronDown aria-hidden className="size-5" /></button>
+        <button type="button" {...newer} className={SOLID_ITEM}><ChevronUp aria-hidden className="size-5" /></button>
+      </div>
+    )
+  }
+  return (
+    <GlassButtonGroup size="lg" aria-label="Clip">
+      <GlassButtonGroupItem asChild className="w-11 px-0!"><a {...link}><Download aria-hidden /></a></GlassButtonGroupItem>
+      <GlassButtonGroupSeparator />
+      <GlassButtonGroupItem {...older} className="w-11 px-0! [&_svg]:size-5!"><ChevronDown aria-hidden /></GlassButtonGroupItem>
+      <GlassButtonGroupItem {...newer} className="w-11 px-0! [&_svg]:size-5!"><ChevronUp aria-hidden /></GlassButtonGroupItem>
+    </GlassButtonGroup>
   )
 }

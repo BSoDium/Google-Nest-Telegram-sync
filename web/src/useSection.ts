@@ -1,0 +1,40 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+export type Section = 'clips' | 'days' | 'settings'
+
+const sectionInAddress = (): Section => (location.hash === '#settings' ? 'settings' : location.hash === '#days' ? 'days' : 'clips')
+
+/** Which part of the app is open. In the address, so that the phone's back gesture returns to the clips. */
+export function useSection() {
+  const [section, setSection] = useState(sectionInAddress)
+  // Some browsers show the previous page during the back gesture. Fading to it after that would look like a glitch.
+  const [shown, setShown] = useState(false)
+  const openedHere = useRef(false)
+
+  useEffect(() => {
+    const read = (event: PopStateEvent) => {
+      setShown(event.hasUAVisualTransition)
+      setSection(sectionInAddress())
+      if (sectionInAddress() === 'clips') openedHere.current = false
+    }
+    window.addEventListener('popstate', read)
+    return () => window.removeEventListener('popstate', read)
+  }, [])
+
+  const go = useCallback((next: Section) => {
+    const current = sectionInAddress()
+    if (next === current) return
+    if (next === 'clips' && openedHere.current) return history.back()
+    // One step back always leads to the clips, however many tabs were visited.
+    if (next !== 'clips' && current === 'clips') {
+      history.pushState(null, '', `#${next}`)
+      openedHere.current = true
+    } else {
+      history.replaceState(null, '', next === 'clips' ? location.pathname : `#${next}`)
+    }
+    setShown(false)
+    setSection(next)
+  }, [])
+
+  return { section, shown, go }
+}
