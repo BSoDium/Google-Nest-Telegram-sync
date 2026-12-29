@@ -57,7 +57,7 @@ export function LivePage({ onBack }: Props) {
       {/* Only hidden, since the live view needs the video before it can play. */}
       <div hidden={problem !== undefined} className="live-room min-h-0 flex-1">
         <div className="live-player mx-auto">
-          <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black text-white">
+          <div data-playing={playing || undefined} className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black text-white dark:not-data-playing:bg-surface">
             <video ref={video} muted={muted} playsInline aria-label="Live view" data-playing={playing || undefined} className="size-full opacity-0 transition-opacity duration-(--calm) data-playing:opacity-100" />
             <AnimatePresence initial={false}>
               {!playing && (
