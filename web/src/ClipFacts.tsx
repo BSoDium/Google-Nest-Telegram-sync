@@ -10,6 +10,10 @@ export function ClipFacts({ clip, previous }: { clip: Clip; previous: Clip | und
     ['Resolution', clip.width && clip.height ? `${clip.width} × ${clip.height}` : undefined],
     ['Size', sizeLabel(clip.size)],
   ]
+  return <FactList facts={facts} />
+}
+
+export function FactList({ facts }: { facts: [string, string | undefined][] }) {
   return (
     <dl className="clip-facts text-sm">
       {facts.map(([label, value]) => value && (

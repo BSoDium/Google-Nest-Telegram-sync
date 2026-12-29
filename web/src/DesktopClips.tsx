@@ -1,6 +1,11 @@
-import { useMemo, type ReactNode } from 'react'
+import { AnimatePresence, motion, useIsPresent } from 'motion/react'
+import { useMemo, useRef, type ReactNode } from 'react'
+import { redrawGlass } from '@/lib/redrawGlass'
 import type { Clip, Overview } from './api.ts'
 import { DaysChart } from './DaysChart.tsx'
+import { FeedDivider } from './FeedDivider.tsx'
+import { LiveButton } from './LiveButton.tsx'
+import { FADE_IN, FADE_OUT } from './motion.ts'
 import { withEmptyDays } from './dayStats.ts'
 import type { Clock } from './time.ts'
 
@@ -9,6 +14,9 @@ interface Props {
   player: ReactNode
   /** Takes the place of the chosen clip. */
   live: ReactNode
+  /** The live picture is there. */
+  onAir: boolean
+  onLive: () => void
   /** Fills what it is given, and scrolls. */
   list: ReactNode
   overview: Overview
@@ -17,23 +25,39 @@ interface Props {
   onPick: (day: string, minute?: number) => void
 }
 
-/** The clips on a large screen: the day and its clips take most of it, and the chosen clip plays beside them at a modest size. */
-export function DesktopClips({ bar, player, live, list, overview, clock, selected, onPick }: Props) {
+/** The clips on a large screen: the days with their clips, and beside them the chosen clip or live view. */
+export function DesktopClips({ bar, player, live, onAir, onLive, list, overview, clock, selected, onPick }: Props) {
   const today = clock.dayOf(Date.now())
   const days = useMemo(() => withEmptyDays(overview.days, today), [overview, today])
   return (
     <>
       {bar}
-      <div data-live={live ? '' : undefined} className="desktop-clips min-h-0 flex-1">
+      <div className="desktop-clips min-h-0 flex-1">
         {list}
+        <FeedDivider />
         {/* As wide as the page, so that the buttons under the video have room to swell. */}
         <div className="-mr-4 flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto pr-4 [scrollbar-width:none]">
-          {/* Only hidden, so that the clip is still where it was. */}
-          <div hidden={Boolean(live)}>{player}</div>
-          {live && <div className="appear">{live}</div>}
-          <DaysChart days={days} today={today} selectedDay={live ? today : clock.dayOf(selected.startedAt)} onPick={onPick } />
+          <div className="grid shrink-0">
+            {/* Only hidden, so that the clip is still where it was. */}
+            <div data-away={live ? '' : undefined} onTransitionEnd={(event) => event.target === event.currentTarget && redrawGlass(event.currentTarget)} className="feed">{player}</div>
+            <AnimatePresence initial={false}>{live && <LiveFeed>{live}</LiveFeed>}</AnimatePresence>
+            <div className="z-10 m-3 self-start justify-self-start [grid-area:1/1]">
+              <LiveButton live={Boolean(live)} onAir={onAir} onLive={onLive} />
+            </div>
+          </div>
+          <DaysChart days={days} today={today} selectedDay={live ? today : clock.dayOf(selected.startedAt)} onPick={onPick} />
         </div>
       </div>
     </>
+  )
+}
+
+function LiveFeed({ children }: { children: ReactNode }) {
+  const present = useIsPresent()
+  const feed = useRef<HTMLDivElement>(null)
+  return (
+    <motion.div ref={feed} onAnimationComplete={() => redrawGlass(feed.current?.parentElement ?? null)} data-leaving={present ? undefined : ''} inert={!present} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: FADE_IN }} exit={{ opacity: 0, transition: FADE_OUT }} className="live-feed min-w-0 [grid-area:1/1]">
+      {children}
+    </motion.div>
   )
 }

@@ -1,6 +1,6 @@
-import { Clapperboard, Settings2, Video } from 'lucide-react'
+import { Settings2 } from 'lucide-react'
 import { animate, motion } from 'motion/react'
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CrossFade } from '@/components/CrossFade'
 import { GlassPill } from '@/components/GlassPill'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
@@ -24,7 +24,7 @@ import { SettingsPage } from './SettingsPage.tsx'
 import { TabBar } from './TabBar.tsx'
 import { createClock } from './time.ts'
 import { UpdateNotice } from './UpdateNotice.tsx'
-import { useSection, type Section } from './useSection.ts'
+import { useSection } from './useSection.ts'
 import { useServerSettings } from './useServerSettings.ts'
 import { useTimeline } from './useTimeline.ts'
 
@@ -33,7 +33,6 @@ const DESKTOP_QUERY = '(min-width: 64rem)'
 const LEAVING_VEIL = 0.65
 /** Scrolled further than this, a new clip arrives out of sight. */
 const NEAR_TOP_PX = 80
-const CORNER_BUTTON = 'press relative flex h-12 items-center gap-2 rounded-full px-4 text-sm font-medium'
 
 /** Lifts off the clips when they are first there. */
 const LIFTING_VEIL = <motion.div aria-hidden data-glass-skip="" initial={{ opacity: 1 }} animate={{ opacity: 0, transition: FADE_IN, transitionEnd: { display: 'none' } }} className="pointer-events-none fixed inset-0 z-20 bg-background" />
@@ -70,8 +69,9 @@ export function App() {
   // Fades the list by covering it: the glass above keeps a picture of the list, which would be a faded one.
   const veil = useRef<HTMLDivElement>(null)
   const jumps = useRef(0)
-  const openers = useRef<Partial<Record<Section, HTMLButtonElement | null>>>({})
-  const lastCover = useRef<Exclude<Section, 'clips'>>(undefined)
+  const settingsButton = useRef<HTMLButtonElement>(null)
+  const wasPanel = useRef(false)
+  const [onAir, setOnAir] = useState(false)
   const [unseen, setUnseen] = useState<ReadonlySet<number>>(new Set())
   const timezone = overview?.timezone
   const clock = useMemo(() => (timezone ? createClock(timezone) : undefined), [timezone])
@@ -95,9 +95,9 @@ export function App() {
 
   // The page could not hold the focus while it was covered.
   useEffect(() => {
-    if (!covered && lastCover.current) openers.current[lastCover.current]?.focus({ preventScroll: true })
-    lastCover.current = covered ? section : undefined
-  }, [section, covered])
+    if (!covered && wasPanel.current) settingsButton.current?.focus({ preventScroll: true })
+    wasPanel.current = panel
+  }, [panel, covered])
 
   // Before the page is shown, so that the tab bar never holds a picture of the one that was there.
   const pageUnderTabs = useCallback(() => pageChanged(tabs.current), [])
@@ -189,22 +189,16 @@ export function App() {
   const pickClip = useStableCallback((day: string, minute?: number) => void pickMoment(day, minute))
 
   const profile = me && <ProfileMenu me={me} floating={!isDesktop} />
-  const cornerButton = (target: Exclude<Section, 'clips'>, label: string, icon: ReactNode) => (
-    <GlassPill>
-      <button ref={(button) => void (openers.current[target] = button)} type="button" data-glass-skip="" aria-pressed={target === 'live' ? live : undefined} onClick={() => go(target === section ? 'clips' : target)} className={CORNER_BUTTON}>
-        {icon}
-        {label}
-      </button>
-    </GlassPill>
-  )
   const desktopBar = isDesktop && (
     // Above the player, which the menu grows over.
     <div className="relative z-10 flex h-20 shrink-0 items-center justify-between gap-4">
       <div className={profile && 'appear min-w-0'}>{profile}</div>
-      <div className="flex gap-2">
-        {cornerButton('live', live ? 'Back to clip' : 'Live', live ? <Clapperboard aria-hidden className="size-5" /> : <Video aria-hidden className="size-5" />)}
-        {cornerButton('settings', 'Settings', <Settings2 aria-hidden className="size-5" />)}
-      </div>
+      <GlassPill>
+        <button ref={settingsButton} type="button" data-glass-skip="" onClick={() => go('settings')} className="press relative flex h-12 items-center gap-2 rounded-full px-4 text-sm font-medium">
+          <Settings2 aria-hidden className="size-5" />
+          Settings
+        </button>
+      </GlassPill>
     </div>
   )
   const closePanel = useStableCallback(() => go(live ? 'live' : 'clips'))
@@ -239,12 +233,14 @@ export function App() {
       <>
         <main data-glass-layer="" inert={covered} data-hidden={hidden || undefined} className="flex h-dvh flex-col data-hidden:invisible data-hidden:translate-x-[200vw] px-8">
           {desktopBar}
+          {live && timeline && overview && <div className="mx-auto w-full max-w-3xl"><LiveView /></div>}
           <div className="flex flex-1 flex-col items-center justify-center text-center">
             <CrossFade phase={timeline && overview ? 'empty' : failed ? 'failed' : 'loading'} className="flex flex-col items-center gap-4">
               {timeline && overview ? (
                 <div>
                   <h1 className="mb-1 text-lg font-semibold">No clips yet</h1>
                   <p className="text-muted">The next time a camera records something, it appears here within a few minutes.</p>
+                  {isDesktop && !live && <button type="button" onClick={() => go('live')} className="press mt-4 rounded-full bg-surface px-4 py-2 text-sm font-medium">Watch live</button>}
                 </div>
               ) : failed ? (
                 <>
@@ -287,7 +283,9 @@ export function App() {
           <DesktopClips
             bar={desktopBar}
             player={player}
-            live={live && <LiveView />}
+            live={live && <LiveView facts={[['Last clip', clock.time(clips[0].startedAt)], ['Clips today', String(overview.days.find(({ date }) => date === clock.dayOf(Date.now()))?.minutes.length ?? 0)]]} onAirChange={setOnAir} />}
+            onAir={onAir}
+            onLive={() => go('live')}
             list={
               // Its own stack, below the bar and the menu that grows out of it.
               <div className="relative isolate -mx-4 -mt-3 min-h-0 flex-1">

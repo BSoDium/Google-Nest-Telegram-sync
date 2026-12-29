@@ -111,28 +111,20 @@
   max-width: calc((100cqh - 5.25rem) * 16 / 9);
 }
 
-/* A large screen gives most of its room to the day and its clips. */
+/* A large screen has the day and its clips on one side, and the video on the other. */
 .desktop-clips {
   display: grid;
-  gap: 2rem;
-  /* Wide enough to see what happened. Full screen is there for the rest. */
-  grid-template-columns: minmax(0, 1fr) var(--side);
-  --side: clamp(22rem, 36%, 48rem);
-  /* Live is for watching, so it gets half of the window. */
-  &[data-live] {
-    --side: clamp(22rem, 50%, 68rem);
-  }
-  /* The days below it keep some room when the window is low. */
-  .live-screen {
-    max-width: calc(58dvh * 16 / 9);
-  }
+  /* The divider between them sets the share of the video, and holds to the same least width. */
+  --least: 24rem;
+  --gap: 2rem;
+  grid-template-columns: minmax(0, 1fr) var(--gap) clamp(var(--least), var(--share, 0.5) * 100% - var(--gap) / 2, 100% - var(--gap) - var(--least));
   .player {
     max-width: none;
     flex: none;
   }
-  /* On a window that is wide but low, the video leaves room for what is below it. */
+  /* However wide it is made, the buttons below it stay on the screen. */
   .player-screen {
-    max-width: calc(42dvh * 16 / 9);
+    max-width: calc((100dvh - 15rem) * 16 / 9);
   }
   .player-caption {
     display: grid;
@@ -209,8 +201,52 @@
   }
 }
 
-/* Glass melts into glass that lies over it, so what the settings can cover is moved away under them. */
-[data-under-panel] .player-caption [role='group'] {
+/* The clip and live view lie in the same place, and fade into each other. */
+.feed {
+  grid-area: 1 / 1;
+  min-width: 0;
+  transition:
+    opacity var(--calm) var(--soft),
+    visibility var(--calm);
+  &[data-away] {
+    opacity: 0;
+    visibility: hidden;
+    transition-duration: var(--quick);
+  }
+}
+
+.live-word {
+  display: inline-grid;
+  grid-template-columns: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-columns var(--calm) var(--soft),
+    opacity var(--quick);
+  &[data-shown] {
+    grid-template-columns: 1fr;
+    opacity: 1;
+    transition-delay: 0ms, 60ms;
+  }
+}
+
+.live-pulse {
+  animation: live-pulse 2s var(--soft) infinite;
+}
+
+@keyframes live-pulse {
+  from {
+    opacity: 0.7;
+  }
+  to {
+    opacity: 0;
+    scale: 2.4;
+  }
+}
+
+/* Glass melts into glass that lies over it, so what the settings can cover is moved away under them. The same goes for the buttons of the clip and of live view. */
+[data-under-panel] .player-caption [data-glass-host],
+.feed[data-away] .player-caption [data-glass-host],
+.live-feed[data-leaving] .player-caption [data-glass-host] {
   translate: 200vw;
 }
 

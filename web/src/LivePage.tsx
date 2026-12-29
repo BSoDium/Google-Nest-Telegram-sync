@@ -1,10 +1,11 @@
 import { KeyRound, Maximize, TriangleAlert, Unplug, VideoOff, Volume2, VolumeX } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CrossFade } from '@/components/CrossFade'
 import { GlassButtonGroup, GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group'
 import { useSolidGlass } from '@/lib/solidGlass'
 import type { LiveProblem } from './api.ts'
+import { FactList } from './ClipFacts.tsx'
 import { FADE_IN, FADE_OUT } from './motion.ts'
 import { SOLID_BAR, SOLID_ITEM } from './Player.tsx'
 import { SectionPage } from './SectionPage.tsx'
@@ -27,8 +28,15 @@ function fillScreen(video: PhoneVideo | null) {
   else video.webkitEnterFullscreen?.()
 }
 
+interface LiveViewProps {
+  /** On a large screen: what else is known, besides the resolution. */
+  facts?: [string, string | undefined][]
+  /** The picture came or went. Whoever listens says that it is live. */
+  onAirChange?: (onAir: boolean) => void
+}
+
 /** The live picture with what is known about it below. Whatever happens, it keeps its place: waiting and problems are shown where the picture would be. */
-export function LiveView() {
+export function LiveView({ facts, onAirChange }: LiveViewProps) {
   const video = useRef<HTMLVideoElement>(null)
   const { state, start } = useLiveView(video)
   // Browsers only play by themselves without sound.
@@ -36,11 +44,17 @@ export function LiveView() {
   useLandscapeFullScreen(video)
   const playing = state.phase === 'playing'
   const problem = state.phase !== 'playing' ? state.problem : undefined
+  const [resolution, setResolution] = useState<string>()
+
+  useEffect(() => {
+    onAirChange?.(playing)
+    return () => onAirChange?.(false)
+  }, [playing, onAirChange])
 
   return (
     <div className="live-player mx-auto">
-      <div className="live-screen relative aspect-video w-full overflow-hidden rounded-2xl bg-neutral-950 text-white dark:bg-surface">
-        <video ref={video} muted={muted} playsInline aria-label="Live view" data-playing={playing || undefined} className="size-full bg-black opacity-0 transition-opacity duration-(--calm) data-playing:opacity-100" />
+      <div className="live-screen player-screen relative aspect-video w-full overflow-hidden rounded-2xl bg-neutral-950 text-white dark:bg-surface">
+        <video ref={video} muted={muted} playsInline onResize={({ currentTarget: { videoWidth, videoHeight } }) => setResolution(videoWidth ? `${videoWidth} × ${videoHeight}` : undefined)} aria-label="Live view" data-playing={playing || undefined} className="size-full bg-black opacity-0 transition-opacity duration-(--calm) data-playing:opacity-100" />
         <AnimatePresence initial={false}>
           {!playing && (
             <motion.div key={problem ?? 'connecting'} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: FADE_IN }} exit={{ opacity: 0, transition: FADE_OUT }} className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center text-balance">
@@ -49,16 +63,17 @@ export function LiveView() {
           )}
         </AnimatePresence>
       </div>
-      <div className="flex min-h-15 items-center gap-1 px-1 py-2 lg:px-0">
+      <div className="player-caption flex min-h-15 items-center gap-1 px-1 py-2 lg:px-0">
         <div className="min-w-0 flex-1">
           <CrossFade phase={playing ? state.camera : problem ? 'problem' : 'connecting'}>
             <p className="truncate text-lg font-semibold lg:text-xl">{playing ? state.camera : 'Live view'}</p>
             <p className="flex items-center gap-1.5 text-sm text-muted">
-              {playing && <span aria-hidden className="size-2 rounded-full bg-tally" />}
-              {playing ? 'Live' : problem ? 'Tries again when you come back' : 'Connecting'}
+              {playing && !onAirChange && <span aria-hidden className="size-2 rounded-full bg-tally" />}
+              {playing ? (onAirChange ? 'Happening now' : 'Live') : problem ? 'Tries again when you come back' : 'Connecting'}
             </p>
           </CrossFade>
         </div>
+        {facts && <FactList facts={[...facts, ['Resolution', (playing && resolution) || '–']]} />}
         <LiveActions muted={muted} disabled={!playing} onMutedChange={setMuted} onFillScreen={() => fillScreen(video.current)} />
       </div>
     </div>
