@@ -7,6 +7,8 @@ import type { Clock } from './time.ts'
 interface Props {
   bar: ReactNode
   player: ReactNode
+  /** Takes the place of the chosen clip. */
+  live: ReactNode
   /** Fills what it is given, and scrolls. */
   list: ReactNode
   overview: Overview
@@ -16,17 +18,19 @@ interface Props {
 }
 
 /** The clips on a large screen: the day and its clips take most of it, and the chosen clip plays beside them at a modest size. */
-export function DesktopClips({ bar, player, list, overview, clock, selected, onPick }: Props) {
+export function DesktopClips({ bar, player, live, list, overview, clock, selected, onPick }: Props) {
   const today = clock.dayOf(Date.now())
   const days = useMemo(() => withEmptyDays(overview.days, today), [overview, today])
   return (
     <>
       {bar}
-      <div className="desktop-clips min-h-0 flex-1">
+      <div data-live={live ? '' : undefined} className="desktop-clips min-h-0 flex-1">
         {list}
         <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto [scrollbar-width:none]">
-          {player}
-          <DaysChart days={days} today={today} selectedDay={clock.dayOf(selected.startedAt)} onPick={onPick } />
+          {/* Only hidden, so that the clip is still where it was. */}
+          <div hidden={Boolean(live)}>{player}</div>
+          {live && <div className="appear">{live}</div>}
+          <DaysChart days={days} today={today} selectedDay={live ? today : clock.dayOf(selected.startedAt)} onPick={onPick } />
         </div>
       </div>
     </>

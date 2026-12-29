@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useIsPresent, useReducedMotion, type Variants } from 'motion/react'
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { redrawGlass } from '@/lib/redrawGlass'
 import { FADE_IN, FADE_OUT, GLIDE, NONE } from './motion.ts'
 import type { Section } from './useSection.ts'
@@ -19,6 +19,68 @@ const SWITCH: Variants = {
 const CONTENTS: Variants = {
   closed: { opacity: 0, transition: NONE },
   open: { opacity: 1, transition: FADE_OUT },
+}
+
+const PANEL: Variants = {
+  closed: (shown: Shown) => ({ opacity: 0, scale: 0.97, y: 12, transition: shown ? NONE : FADE_OUT }),
+  open: { opacity: 1, scale: 1, y: 0, transition: { default: GLIDE, opacity: FADE_IN } },
+}
+const SCRIM: Variants = {
+  closed: (shown: Shown) => ({ opacity: 0, transition: shown ? NONE : FADE_OUT }),
+  open: { opacity: 1, transition: FADE_IN },
+}
+
+interface PanelProps {
+  open: boolean
+  shown: Shown
+  label: string
+  onClose: () => void
+  children: ReactNode
+}
+
+/** A panel over the clips on a large screen, which stay in view around it. */
+export function CoverPanel({ open, shown, label, onClose, children }: PanelProps) {
+  return (
+    <AnimatePresence initial={false} custom={shown}>
+      {open && <Panel label={label} onClose={onClose}>{children}</Panel>}
+    </AnimatePresence>
+  )
+}
+
+function Panel({ label, onClose, children }: Pick<PanelProps, 'label' | 'onClose' | 'children'>) {
+  const present = useIsPresent()
+  const panel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      // A menu or a question inside it closes first. A closed menu stays in the page, hidden.
+      const inside = document.querySelectorAll('dialog[open], [role="listbox"], [role="alertdialog"]')
+      if (![...inside].some((element) => element.checkVisibility({ visibilityProperty: true, opacityProperty: true }))) onClose()
+    }
+    // Asks before the menu has heard of the key, and closed.
+    window.addEventListener('keydown', onKeyDown, { capture: true })
+    return () => window.removeEventListener('keydown', onKeyDown, { capture: true })
+  }, [onClose])
+  return (
+    <div inert={!present} className="fixed inset-0 z-30 flex items-center justify-center p-8">
+      <motion.div aria-hidden variants={SCRIM} initial="closed" animate="open" exit="closed" onClick={onClose} className="absolute inset-0 bg-black/40 dark:bg-black/60" />
+      <motion.div
+        ref={panel}
+        role="dialog"
+        aria-modal
+        aria-label={label}
+        data-glass-layer=""
+        variants={PANEL}
+        initial="closed"
+        animate="open"
+        exit="closed"
+        onAnimationComplete={() => redrawGlass(panel.current)}
+        className="relative max-h-[calc(100dvh-4rem)] w-full max-w-4xl overflow-clip rounded-4xl border border-line bg-background shadow-2xl"
+      >
+        {children}
+      </motion.div>
+    </div>
+  )
 }
 
 interface Props {

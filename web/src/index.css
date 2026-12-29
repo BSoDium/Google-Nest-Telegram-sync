@@ -106,7 +106,8 @@
   container-type: size;
 }
 
-.live-player {
+/* On a large screen it fills its side instead. */
+.live-room .live-player {
   max-width: calc((100cqh - 5.25rem) * 16 / 9);
 }
 
@@ -115,7 +116,16 @@
   display: grid;
   gap: 2rem;
   /* Wide enough to see what happened. Full screen is there for the rest. */
-  grid-template-columns: minmax(0, 1fr) clamp(22rem, 36%, 48rem);
+  grid-template-columns: minmax(0, 1fr) var(--side);
+  --side: clamp(22rem, 36%, 48rem);
+  /* Live is for watching, so it gets half of the window. */
+  &[data-live] {
+    --side: clamp(22rem, 50%, 68rem);
+  }
+  /* The days below it keep some room when the window is low. */
+  .live-screen {
+    max-width: calc(58dvh * 16 / 9);
+  }
   .player {
     max-width: none;
     flex: none;
@@ -170,6 +180,38 @@
   &:active:not(:disabled) {
     scale: 0.94;
   }
+}
+
+/* The ring around the camera turns while its lens waits to light up. */
+.live-ring {
+  transform-origin: center;
+  animation: live-ring 1.1s linear infinite;
+}
+
+.live-lens {
+  animation: live-lens 1.1s ease-in-out infinite alternate;
+}
+
+/* Only said when it is true. */
+.live-slow {
+  animation: appear var(--calm) 7s backwards;
+}
+
+@keyframes live-ring {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes live-lens {
+  from {
+    opacity: 0.35;
+  }
+}
+
+/* Glass melts into glass that lies over it, so what the settings can cover is moved away under them. */
+[data-under-panel] .player-caption [role='group'] {
+  translate: 200vw;
 }
 
 /* For what appears once it has loaded. */

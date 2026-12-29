@@ -69,10 +69,12 @@ interface Props {
   onPlayNextChange: (on: boolean) => void
   /** Shown where there is no tab bar to leave the page with. */
   onBack?: () => void
+  /** On a large screen: in a panel, with the groups side by side. */
+  panel?: boolean
   onClipsDeleted: () => void
 }
 
-export function SettingsPage({ server, playNext, onPlayNextChange, onBack, onClipsDeleted }: Props) {
+export function SettingsPage({ server, playNext, onPlayNextChange, onBack, panel = false, onClipsDeleted }: Props) {
   const known = server.settings !== undefined
   const settings = server.settings ?? UNKNOWN
   const waiting = !server.fresh
@@ -122,7 +124,7 @@ export function SettingsPage({ server, playNext, onPlayNextChange, onBack, onCli
   const telegramIsShorter = telegramDays !== null && (settings.keepDays === null || settings.keepDays > telegramDays)
 
   return (
-    <SectionPage title="Settings" onBack={onBack}>
+    <SectionPage title="Settings" onBack={onBack} panel={panel}>
         <div className="flex flex-col">
           <Reveal show={server.failed} marginBottom="1.5rem">
             <div role="alert" className="flex items-center justify-between gap-4 rounded-2xl bg-surface px-4 py-3 text-sm">
@@ -131,101 +133,106 @@ export function SettingsPage({ server, playNext, onPlayNextChange, onBack, onCli
             </div>
           </Reveal>
 
-          <div aria-busy={!known} inert={!known} className="settings-values">
-              <Group title="Clips">
-                <Row
-                  title="Keep clips"
-                  description={
-                    <CrossFade phase={settings.keepDays === null ? 'never' : 'deletes'}>
-                      {settings.keepDays === null ? 'This app never deletes clips.' : 'Older ones are deleted, here and on Telegram.'}
-                    </CrossFade>
-                  }
-                  control={
-                    <GlassSelect
-                      label="Keep clips"
-                      value={String(settings.keepDays ?? FOREVER)}
-                      options={(settings.keepDays === null ? KEEP_CHOICES : [...withCurrent(KEEP_CHOICES.filter((days) => days !== null), settings.keepDays), null]).map((days) => ({ value: String(days ?? FOREVER), label: keepLabel(days) }))}
-                      disabled={saving || !settings.canExpire}
-                      loading={waiting}
-                      className="w-34"
-                      onValueChange={(value) => save({ keepDays: value === FOREVER ? null : Number(value) })}
-                    />
-                  }
-                >
-                  <Reveal show={!settings.canExpire} marginTop="0.5rem">
-                    <FieldNote tone="caution">This can't be changed while Telegram isn't connected.</FieldNote>
-                  </Reveal>
-                  <Reveal show={telegramIsShorter} marginTop="0.5rem">
-                    <FieldNote tone="caution">
-                      Your Telegram channel deletes clips after {keepLabel(telegramDays)} by itself. To keep new clips longer, turn off auto-delete in the channel's settings on Telegram.
-                    </FieldNote>
-                  </Reveal>
-                </Row>
-                <Row title="Quality of new clips" description={<CrossFade phase={quality.shown}>{QUALITY_NOTES[quality.shown]}</CrossFade>}>
-                  <SegmentedChoice
-                    label="Quality of new clips"
-                    value={quality.shown}
-                    options={[{ value: 'original', label: 'Original' }, { value: '1080p', label: '1080p' }, { value: '720p', label: '720p' }]}
-                    disabled={waiting}
-                    className="-mx-2 mt-3 w-[calc(100%+1rem)]"
-                    onValueChange={(value) => void quality.request(value as Quality)}
-                  />
-                </Row>
-              </Group>
-          </div>
-
-          <div className="mt-6">
-            <Group title="Playback on this device">
-              <Row
-                title="Autoplay"
-                description="When a clip ends, the next newer one starts."
-                control={<GlassSwitch label="Autoplay" checked={playNext} onCheckedChange={onPlayNextChange} />}
-              />
-            </Group>
-          </div>
-
-          <div aria-busy={!known} inert={!known} className="settings-values mt-6">
-              <Group title="Storage on the server">
-                <Row
-                  title="Space for recent clips"
-                  description={`New and recently watched clips open faster from here. ${sizeLabel(settings.diskFreeBytes)} free on the server.`}
-                  control={
-                    glass.look === 'solid' ? (
-                      <GlassSelect
-                        label="Space for recent clips"
-                        value={String(settings.cacheGb)}
-                        options={withCurrent(CACHE_CHOICES_GB, settings.cacheGb).map((gb) => ({ value: String(gb), label: `${gb} GB` }))}
-                        disabled={saving}
-                        loading={waiting}
-                        className="w-34"
-                        onValueChange={(value) => save({ cacheGb: Number(value) })}
+          <div className={panel ? 'grid grid-cols-2 items-start gap-6' : 'flex flex-col gap-6'}>
+            <div className="flex flex-col gap-6">
+              <div aria-busy={!known} inert={!known} className="settings-values">
+                  <Group title="Clips">
+                    <Row
+                      title="Keep clips"
+                      description={
+                        <CrossFade phase={settings.keepDays === null ? 'never' : 'deletes'}>
+                          {settings.keepDays === null ? 'This app never deletes clips.' : 'Older ones are deleted, here and on Telegram.'}
+                        </CrossFade>
+                      }
+                      control={
+                        <GlassSelect
+                          label="Keep clips"
+                          value={String(settings.keepDays ?? FOREVER)}
+                          options={(settings.keepDays === null ? KEEP_CHOICES : [...withCurrent(KEEP_CHOICES.filter((days) => days !== null), settings.keepDays), null]).map((days) => ({ value: String(days ?? FOREVER), label: keepLabel(days) }))}
+                          disabled={saving || !settings.canExpire}
+                          loading={waiting}
+                          className="w-34"
+                          onValueChange={(value) => save({ keepDays: value === FOREVER ? null : Number(value) })}
+                        />
+                      }
+                    >
+                      <Reveal show={!settings.canExpire} marginTop="0.5rem">
+                        <FieldNote tone="caution">This can't be changed while Telegram isn't connected.</FieldNote>
+                      </Reveal>
+                      <Reveal show={telegramIsShorter} marginTop="0.5rem">
+                        <FieldNote tone="caution">
+                          Your Telegram channel deletes clips after {keepLabel(telegramDays)} by itself. To keep new clips longer, turn off auto-delete in the channel's settings on Telegram.
+                        </FieldNote>
+                      </Reveal>
+                    </Row>
+                    <Row title="Quality of new clips" description={<CrossFade phase={quality.shown}>{QUALITY_NOTES[quality.shown]}</CrossFade>}>
+                      <SegmentedChoice
+                        label="Quality of new clips"
+                        value={quality.shown}
+                        options={[{ value: 'original', label: 'Original' }, { value: '1080p', label: '1080p' }, { value: '720p', label: '720p' }]}
+                        disabled={waiting}
+                        className="-mx-2 mt-3 w-[calc(100%+1rem)]"
+                        onValueChange={(value) => void quality.request(value as Quality)}
                       />
-                    ) : (
-                      <span className="text-foreground/70 tabular-nums">{cacheGb} GB</span>
-                    )
-                  }
-                >
-                  {glass.look === 'glass' && (
-                    <div inert={waiting}>
-                      <StorageSlider label="Space for recent clips, in GB" gigabytes={cacheGb} onShow={setDraftGb} onSave={(gb) => save({ cacheGb: gb })} />
-                    </div>
-                  )}
-                </Row>
-                <Row
-                  title={`${sizeLabel(settings.cacheBytes)} in use`}
-                  description="Clearing this deletes no clips. They stay on Telegram."
-                  control={<ClearButton disabled={waiting || settings.cacheBytes === 0} onClear={() => run(async () => server.replace(await clearCache()))} />}
-                />
-              </Group>
-          </div>
+                    </Row>
+                  </Group>
+              </div>
 
-          {getGlassEngine() && (
-            <div className="mt-6">
-              <Group title="Appearance">
-                <GlassLookRow {...glass} onChoose={chooseGlassLook} onTest={() => void testGlassSpeed()} />
-              </Group>
+              <div>
+                <Group title="Playback on this device">
+                  <Row
+                    title="Autoplay"
+                    description="When a clip ends, the next newer one starts."
+                    control={<GlassSwitch label="Autoplay" checked={playNext} onCheckedChange={onPlayNextChange} />}
+                  />
+                </Group>
+              </div>
             </div>
-          )}
+            <div className="flex flex-col gap-6">
+              <div aria-busy={!known} inert={!known} className="settings-values">
+                  <Group title="Storage on the server">
+                    <Row
+                      title="Space for recent clips"
+                      description={`New and recently watched clips open faster from here. ${sizeLabel(settings.diskFreeBytes)} free on the server.`}
+                      control={
+                        glass.look === 'solid' ? (
+                          <GlassSelect
+                            label="Space for recent clips"
+                            value={String(settings.cacheGb)}
+                            options={withCurrent(CACHE_CHOICES_GB, settings.cacheGb).map((gb) => ({ value: String(gb), label: `${gb} GB` }))}
+                            disabled={saving}
+                            loading={waiting}
+                            className="w-34"
+                            onValueChange={(value) => save({ cacheGb: Number(value) })}
+                          />
+                        ) : (
+                          <span className="text-foreground/70 tabular-nums">{cacheGb} GB</span>
+                        )
+                      }
+                    >
+                      {glass.look === 'glass' && (
+                        <div inert={waiting}>
+                          <StorageSlider label="Space for recent clips, in GB" gigabytes={cacheGb} onShow={setDraftGb} onSave={(gb) => save({ cacheGb: gb })} />
+                        </div>
+                      )}
+                    </Row>
+                    <Row
+                      title={`${sizeLabel(settings.cacheBytes)} in use`}
+                      description="Clearing this deletes no clips. They stay on Telegram."
+                      control={<ClearButton disabled={waiting || settings.cacheBytes === 0} onClear={() => run(async () => server.replace(await clearCache()))} />}
+                    />
+                  </Group>
+              </div>
+
+              {getGlassEngine() && (
+                <div>
+                  <Group title="Appearance">
+                    <GlassLookRow {...glass} onChoose={chooseGlassLook} onTest={() => void testGlassSpeed()} />
+                  </Group>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       <DeleteDialog deletion={deletion} onClose={() => setDeletion(undefined)} onConfirm={deleteClips} />
     </SectionPage>

@@ -1,4 +1,4 @@
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, X } from 'lucide-react'
 import { useIsPresent } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { GlassPill } from '@/components/GlassPill'
@@ -10,11 +10,13 @@ interface Props {
   onBack?: () => void
   /** Fills the screen exactly instead of scrolling. What it shows takes the room there is, up to the tab bar. */
   fitted?: boolean
+  /** In a panel over the clips instead of filling the screen. */
+  panel?: boolean
   children: ReactNode
 }
 
 /** A page with a large title, which shrinks into a bar at the top once it has scrolled away. */
-export function SectionPage({ title, onBack, fitted = false, children }: Props) {
+export function SectionPage({ title, onBack, fitted = false, panel = false, children }: Props) {
   const scroller = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const back = useRef<HTMLButtonElement>(null)
@@ -30,6 +32,20 @@ export function SectionPage({ title, onBack, fitted = false, children }: Props) 
     observer.observe(heading.current!)
     return () => observer.disconnect()
   }, [])
+
+  if (panel) {
+    return (
+      <main ref={scroller} aria-label={title} className="max-h-[inherit] overflow-y-auto overscroll-contain rounded-[inherit] p-6">
+        <header className="flex items-center justify-between pb-5">
+          <h1 ref={heading} className="px-4 text-2xl font-semibold">{title}</h1>
+          <button ref={back} type="button" aria-label={`Close ${title.toLowerCase()}`} onClick={onBack} className="press flex size-10 items-center justify-center rounded-full bg-foreground/8 hover:bg-foreground/12">
+            <X aria-hidden className="size-5" />
+          </button>
+        </header>
+        {children}
+      </main>
+    )
+  }
 
   return (
     <>
