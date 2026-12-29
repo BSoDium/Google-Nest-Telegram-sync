@@ -9,17 +9,17 @@ const NEXT_PICTURE_MS = 8_000
 const WATCH_EVERY_MS = 1_000
 
 export type LiveState =
-  | { phase: 'connecting' }
+  /** With what stopped it, while that is being tried again. */
+  | { phase: 'connecting'; problem?: LiveProblem }
   | { phase: 'playing'; camera: string }
-  /** `unreachable`: this app's own server doesn't answer. */
-  | { phase: 'stopped'; problem: LiveProblem | 'unreachable' }
+  | { phase: 'stopped'; problem: LiveProblem }
 
 interface Connection {
   close: () => void
 }
 
 /** Opens a live view in `video`. Calls `onEnd` at most once, and never after `close`. */
-function connect(video: HTMLVideoElement, onPlaying: (camera: string) => void, onEnd: (problem: LiveProblem | 'unreachable', wasPlaying: boolean) => void): Connection {
+function connect(video: HTMLVideoElement, onPlaying: (camera: string) => void, onEnd: (problem: LiveProblem, wasPlaying: boolean) => void): Connection {
   const peer = new RTCPeerConnection()
   const abort = new AbortController()
   const media = new MediaStream()
@@ -43,8 +43,7 @@ function connect(video: HTMLVideoElement, onPlaying: (camera: string) => void, o
     if (closed) return
     console.warn('The live view ended', error)
     close()
-    // Without an answer at all, `fetch` rejects with a TypeError.
-    onEnd(error instanceof LiveError ? error.problem : error instanceof TypeError ? 'unreachable' : 'failed', playing)
+    onEnd(error instanceof LiveError ? error.problem : 'failed', playing)
   }
 
   const extendBefore = (expiresAt: string) => {
@@ -118,7 +117,7 @@ export function useLiveView(video: RefObject<HTMLVideoElement | null>) {
   const start = useCallback(() => {
     if (!video.current) return
     stop()
-    setState({ phase: 'connecting' })
+    setState((last) => ({ phase: 'connecting', problem: last.phase === 'playing' ? undefined : last.problem }))
     connection.current = connect(
       video.current,
       (camera) => setState({ phase: 'playing', camera }),

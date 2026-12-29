@@ -285,6 +285,7 @@ async def clear_cache(request: web.Request) -> web.Response:
 
 
 def _live_error(status: int, reason: str) -> web.Response:
+    """Never a 502, 503 or 504: those are how the app recognises that this server itself is down."""
     return web.json_response({"reason": reason}, status=status, headers={"Cache-Control": "no-store"})
 
 
@@ -293,7 +294,7 @@ def _live_view(field: str, act: Callable[[LiveView, str], Awaitable[dict]]):
     async def handler(request: web.Request) -> web.Response:
         live = request.app.get(LIVE)
         if live is None:
-            return _live_error(503, "not-set-up")
+            return _live_error(409, "not-set-up")
         try:
             value = (await request.json())[field]
         except (ValueError, KeyError, TypeError):
@@ -306,10 +307,10 @@ def _live_view(field: str, act: Callable[[LiveView, str], Awaitable[dict]]):
             return _live_error(409, "camera-unavailable")
         except AccessExpired as error:
             logger.warning(f"The live view needs access to the camera again: {error}")
-            return _live_error(503, "access-expired")
+            return _live_error(409, "access-expired")
         except LiveViewFailed as error:
             logger.warning(f"The live view failed: {error}")
-            return _live_error(502, "failed")
+            return _live_error(424, "failed")
     return handler
 
 

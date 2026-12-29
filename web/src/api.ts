@@ -118,8 +118,23 @@ export interface LiveSession {
   expiresAt: string
 }
 
-async function postLive<T>(path: string, body: object, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...init })
+/** Google can take its time, and the server gives up before this. */
+const LIVE_ANSWER_TIMEOUT_MS = 30_000
+
+async function postLive<T>(path: string, body: object, { signal, keepalive }: { signal?: AbortSignal; keepalive?: boolean } = {}): Promise<T> {
+  const timeout = AbortSignal.timeout(LIVE_ANSWER_TIMEOUT_MS)
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    keepalive,
+  }).catch((error: unknown) => {
+    // Not when the viewer left, which says nothing about the server.
+    if (!signal?.aborted) reportConnectionTrouble()
+    throw error
+  })
+  if (isGatewayStatus(response.status)) reportConnectionTrouble()
   if (response.ok) return response.json() as Promise<T>
   const { reason } = (await response.json().catch(() => ({}))) as { reason?: LiveProblem }
   throw new LiveError(reason ?? 'failed')

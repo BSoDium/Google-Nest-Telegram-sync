@@ -83,9 +83,9 @@ async def test_a_live_view_is_started_extended_and_stopped(client, google):
 
 @pytest.mark.parametrize("refusal, status, reason", [
     ((400, "FAILED_PRECONDITION", "The camera is not available for streaming."), 409, "camera-unavailable"),
-    ((400, "FAILED_PRECONDITION", "Command is not supported for doorbell."), 502, "failed"),
-    ((403, "PERMISSION_DENIED", "Permission denied."), 502, "failed"),
-    ((401, "UNAUTHENTICATED", "Expired."), 503, "access-expired"),
+    ((400, "FAILED_PRECONDITION", "Command is not supported for doorbell."), 424, "failed"),
+    ((403, "PERMISSION_DENIED", "Permission denied."), 424, "failed"),
+    ((401, "UNAUTHENTICATED", "Expired."), 409, "access-expired"),
 ])
 async def test_the_app_learns_why_there_is_no_live_view(client, google, refusal, status, reason):
     google.refusal = refusal
@@ -96,19 +96,19 @@ async def test_the_app_learns_why_there_is_no_live_view(client, google, refusal,
 async def test_a_withdrawn_access_is_told_apart(client, google):
     google.signed_out = True
     response = await client.post("/api/live", json={"offer": "offer"})
-    assert (response.status, await response.json()) == (503, {"reason": "access-expired"})
+    assert (response.status, await response.json()) == (409, {"reason": "access-expired"})
 
 
 async def test_a_camera_without_webrtc_is_not_used(client, google):
     google.protocols = ["RTSP"]
     response = await client.post("/api/live", json={"offer": "offer"})
-    assert (response.status, google.commands) == (502, [])
+    assert (response.status, google.commands) == (424, [])
 
 
 async def test_without_credentials_the_app_is_told_so(aiohttp_client, library, tmp_path):
     client = await aiohttp_client(create_app(library, ["owner@github"], str(tmp_path)), headers=OWNER)
     response = await client.post("/api/live", json={"offer": "offer"})
-    assert (response.status, await response.json()) == (503, {"reason": "not-set-up"})
+    assert (response.status, await response.json()) == (409, {"reason": "not-set-up"})
 
 
 @pytest.mark.parametrize("body", [[], {}, {"offer": 1}])
