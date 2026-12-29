@@ -4,10 +4,10 @@ import { redrawGlass } from '@/lib/redrawGlass'
 import type { Clip, Overview } from './api.ts'
 import { DaysChart } from './DaysChart.tsx'
 import { FeedDivider } from './FeedDivider.tsx'
-import { LiveButton } from './LiveButton.tsx'
+import { FeedStatus } from './FeedStatus.tsx'
 import { FADE_IN, FADE_OUT } from './motion.ts'
 import { withEmptyDays } from './dayStats.ts'
-import type { Clock } from './time.ts'
+import { dayLabel, type Clock } from './time.ts'
 
 interface Props {
   bar: ReactNode
@@ -28,6 +28,7 @@ interface Props {
 /** The clips on a large screen: the days with their clips, and beside them the chosen clip or live view. */
 export function DesktopClips({ bar, player, live, onAir, onLive, list, overview, clock, selected, onPick }: Props) {
   const today = clock.dayOf(Date.now())
+  const selectedDay = clock.dayOf(selected.startedAt)
   const days = useMemo(() => withEmptyDays(overview.days, today), [overview, today])
   return (
     <>
@@ -41,11 +42,11 @@ export function DesktopClips({ bar, player, live, onAir, onLive, list, overview,
             {/* Only hidden, so that the clip is still where it was. */}
             <div data-away={live ? '' : undefined} onTransitionEnd={(event) => event.target === event.currentTarget && redrawGlass(event.currentTarget)} className="feed">{player}</div>
             <AnimatePresence initial={false}>{live && <LiveFeed>{live}</LiveFeed>}</AnimatePresence>
-            <div className="z-10 m-3 self-start justify-self-start [grid-area:1/1]">
-              <LiveButton live={Boolean(live)} onAir={onAir} onLive={onLive} />
+            <div className="z-10 m-3 min-w-0 self-start justify-self-start [grid-area:1/1]">
+              <FeedStatus when={`${dayLabel(selectedDay, today)}, ${clock.time(selected.startedAt)}`} live={Boolean(live)} onAir={onAir} onLive={onLive} />
             </div>
           </div>
-          <DaysChart days={days} today={today} selectedDay={live ? today : clock.dayOf(selected.startedAt)} onPick={onPick} />
+          <DaysChart days={days} today={today} selectedDay={live ? today : selectedDay} onPick={onPick} />
         </div>
       </div>
     </>

@@ -215,17 +215,21 @@
   }
 }
 
-.live-word {
-  display: inline-grid;
-  grid-template-columns: 0fr;
-  opacity: 0;
+/* Shrinks into the capsule on its left. */
+.to-live {
+  margin-inline-start: 0.375rem;
   transition:
-    grid-template-columns var(--calm) var(--soft),
-    opacity var(--quick);
-  &[data-shown] {
-    grid-template-columns: 1fr;
-    opacity: 1;
-    transition-delay: 0ms, 60ms;
+    scale var(--quick) var(--soft),
+    background-color var(--quick),
+    margin var(--calm) var(--soft),
+    opacity var(--calm) var(--soft);
+  &:active {
+    scale: 0.94;
+  }
+  &[data-away] {
+    margin-inline-start: 0;
+    opacity: 0;
+    pointer-events: none;
   }
 }
 
