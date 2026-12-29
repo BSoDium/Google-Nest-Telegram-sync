@@ -11,9 +11,10 @@ import { Reveal } from '@/components/Reveal'
 import { SegmentedChoice } from '@/components/SegmentedChoice'
 import { getGlassEngine } from '@/components/liquid-glass/engine'
 import { chooseGlassLook, testGlassSpeed, useGlassState } from '@/lib/solidGlass'
-import { changeSettings, clearCache, fetchSettings, type Quality, type SettingChanges, type Settings } from './api.ts'
+import { changeSettings, clearCache, type Quality, type SettingChanges, type Settings } from './api.ts'
 import { Modal } from './Modal.tsx'
 import { PILL_BUTTON, Row } from './SettingRow.tsx'
+import type { ServerSettings } from './useServerSettings.ts'
 import { clipCount, KEEP_CHOICES, keepLabel, sizeLabel } from './format.ts'
 
 const CACHE_CHOICES_GB = [1, 2, 5, 10, 20]
@@ -25,6 +26,9 @@ const QUALITY_NOTES: Record<Quality, string> = {
   '1080p': 'Full resolution with a little less detail. About 6 MB a minute.',
   '720p': 'Loads fastest on a slow connection. About 4 MB a minute.',
 }
+
+/** Gives the page its layout on a device's first visit. The values themselves stay hidden. */
+const UNKNOWN: Settings = { keepDays: 90, quality: 'original', cacheGb: 5, telegramKeepDays: null, canExpire: true, cacheBytes: 0, diskFreeBytes: 0 }
 
 /** Adds the current value to the choices when it is not one of them, as it can also be set on the server. */
 const withCurrent = (choices: number[], current: number) => [...new Set([...choices, current])].sort((a, b) => a - b)
@@ -54,15 +58,17 @@ function ConfirmDeletion({ titleId, deletes, keepDays, onCancel, onConfirm }: { 
 }
 
 interface Props {
+  server: ServerSettings
   playNext: boolean
   onPlayNextChange: (on: boolean) => void
   onClose: () => void
   onClipsDeleted: () => void
 }
 
-export function SettingsPage({ playNext, onPlayNextChange, onClose, onClipsDeleted }: Props) {
-  const [settings, setSettings] = useState<Settings>()
-  const [loadFailed, setLoadFailed] = useState(false)
+export function SettingsPage({ server, playNext, onPlayNextChange, onClose, onClipsDeleted }: Props) {
+  const known = server.settings !== undefined
+  const settings = server.settings ?? UNKNOWN
+  const waiting = !server.fresh
   const [saving, setSaving] = useState(false)
   const [problem, setProblem] = useState<string>()
   const [question, setQuestion] = useState<{ keepDays: number | null; deletes: number }>()
@@ -71,14 +77,6 @@ export function SettingsPage({ playNext, onPlayNextChange, onClose, onClipsDelet
   const present = useIsPresent()
   const questionTitle = useId()
 
-  const load = () => {
-    setLoadFailed(false)
-    fetchSettings().then(setSettings, (error: unknown) => {
-      console.warn('Could not load the settings', error)
-      setLoadFailed(true)
-    })
-  }
-  useEffect(load, [])
   useEffect(() => {
     if (present) back.current?.focus({ preventScroll: true })
   }, [present])
@@ -100,12 +98,12 @@ export function SettingsPage({ playNext, onPlayNextChange, onClose, onClipsDelet
     run(async () => {
       const answer = await changeSettings(changes, confirmedDeletes)
       if ('deletes' in answer) return setQuestion({ keepDays: changes.keepDays ?? null, deletes: answer.deletes })
-      setSettings(answer)
+      server.replace(answer)
       if (confirmedDeletes) onClipsDeleted()
     })
 
-  const telegramDays = settings?.telegramKeepDays ?? null
-  const telegramIsShorter = settings !== undefined && telegramDays !== null && (settings.keepDays === null || settings.keepDays > telegramDays)
+  const telegramDays = settings.telegramKeepDays
+  const telegramIsShorter = telegramDays !== null && (settings.keepDays === null || settings.keepDays > telegramDays)
 
   return (
     <main data-glass-skip="" className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain bg-background">
@@ -124,8 +122,14 @@ export function SettingsPage({ playNext, onPlayNextChange, onClose, onClipsDelet
         </Reveal>
 
         <div className="flex flex-col">
-          <CrossFade phase={settings ? 'settings' : loadFailed ? 'failed' : 'loading'}>
-            {settings ? (
+          <Reveal show={server.failed} marginBottom="1.5rem">
+            <div role="alert" className="flex items-center justify-between gap-4 rounded-2xl bg-surface px-4 py-3 text-sm">
+              <p>The server can't be reached, so its settings can't be changed right now.</p>
+              <button type="button" onClick={server.load} className={PILL_BUTTON}>Try again</button>
+            </div>
+          </Reveal>
+
+          <div aria-busy={!known} inert={!known} className="settings-values">
               <Group title="Clips">
                 <Row
                   title="Keep clips"
@@ -140,6 +144,7 @@ export function SettingsPage({ playNext, onPlayNextChange, onClose, onClipsDelet
                       value={String(settings.keepDays ?? FOREVER)}
                       options={(settings.keepDays === null ? KEEP_CHOICES : [...withCurrent(KEEP_CHOICES.filter((days) => days !== null), settings.keepDays), null]).map((days) => ({ value: String(days ?? FOREVER), label: keepLabel(days) }))}
                       disabled={saving || !settings.canExpire}
+                      loading={waiting}
                       className="w-34"
                       onValueChange={(value) => void save({ keepDays: value === FOREVER ? null : Number(value) })}
                     />
@@ -159,18 +164,13 @@ export function SettingsPage({ playNext, onPlayNextChange, onClose, onClipsDelet
                     label="Quality of new clips"
                     value={settings.quality}
                     options={[{ value: 'original', label: 'Original' }, { value: '1080p', label: '1080p' }, { value: '720p', label: '720p' }]}
-                    disabled={saving}
+                    disabled={saving || waiting}
                     className="-mx-2 mt-3 w-[calc(100%+1rem)]"
                     onValueChange={(value) => void save({ quality: value as Quality })}
                   />
                 </Row>
               </Group>
-            ) : (
-              <p role="status" className={`${loadFailed ? '' : 'appear-late'} rounded-2xl bg-surface px-4 py-6 text-center text-sm text-muted`}>
-                {loadFailed ? <button type="button" onClick={load} className="font-medium text-foreground underline underline-offset-4">Could not load the server's settings. Try again</button> : 'Loading settings…'}
-              </p>
-            )}
-          </CrossFade>
+          </div>
 
           <div className="mt-6">
             <Group title="Playback on this device">
@@ -182,8 +182,7 @@ export function SettingsPage({ playNext, onPlayNextChange, onClose, onClipsDelet
             </Group>
           </div>
 
-          <Reveal show={settings !== undefined} marginTop="1.5rem">
-            {settings && (
+          <div aria-busy={!known} inert={!known} className="settings-values mt-6">
               <Group title="Storage on the server">
                 <Row
                   title="Space for recent clips"
@@ -194,6 +193,7 @@ export function SettingsPage({ playNext, onPlayNextChange, onClose, onClipsDelet
                       value={String(settings.cacheGb)}
                       options={withCurrent(CACHE_CHOICES_GB, settings.cacheGb).map((gb) => ({ value: String(gb), label: `${gb} GB` }))}
                       disabled={saving}
+                      loading={waiting}
                       className="w-34"
                       onValueChange={(value) => void save({ cacheGb: Number(value) })}
                     />
@@ -202,11 +202,10 @@ export function SettingsPage({ playNext, onPlayNextChange, onClose, onClipsDelet
                 <Row
                   title={`${sizeLabel(settings.cacheBytes)} in use`}
                   description="Clearing this deletes no clips. They stay on Telegram."
-                  control={<button type="button" disabled={saving || settings.cacheBytes === 0} onClick={() => void run(async () => setSettings(await clearCache()))} className={PILL_BUTTON}>Clear</button>}
+                  control={<button type="button" disabled={saving || waiting || settings.cacheBytes === 0} onClick={() => void run(async () => server.replace(await clearCache()))} className={PILL_BUTTON}>Clear</button>}
                 />
               </Group>
-            )}
-          </Reveal>
+          </div>
 
           {getGlassEngine() && (
             <div className="mt-6">

@@ -15,6 +15,7 @@ import { usePlayNext } from './preferences.ts'
 import { ProfileMenu, useMe } from './ProfileMenu.tsx'
 import { SettingsPage } from './SettingsPage.tsx'
 import { createClock } from './time.ts'
+import { useServerSettings } from './useServerSettings.ts'
 import { useSettingsPage } from './useSettingsPage.ts'
 import { useTimeline } from './useTimeline.ts'
 
@@ -35,6 +36,7 @@ export function App() {
   const { timeline, overview, failed, refresh, loadOlder, loadNewer, goToDay } = useTimeline()
   const me = useMe()
   const settings = useSettingsPage()
+  const server = useServerSettings(settings.open)
   const [playNext, setPlayNext] = usePlayNext()
   const isDesktop = useMediaQuery(DESKTOP_QUERY)
   const [chosen, setChosen] = useState<Clip>()
@@ -116,7 +118,7 @@ export function App() {
   const behind = { covered: settings.open, shown: settings.shown, isDesktop }
   const settingsPage = (
     <CoverPage open={settings.open} shown={settings.shown} isDesktop={isDesktop}>
-      <SettingsPage playNext={playNext} onPlayNextChange={setPlayNext} onClose={settings.close} onClipsDeleted={() => void refresh()} />
+      <SettingsPage server={server} playNext={playNext} onPlayNextChange={setPlayNext} onClose={settings.close} onClipsDeleted={() => void refresh()} />
     </CoverPage>
   )
 

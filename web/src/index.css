@@ -146,6 +146,15 @@
   }
 }
 
+/* Rows whose values are still unknown keep the room they will take, and fade in once there. */
+.settings-values > section > div > * {
+  transition: opacity var(--calm) var(--soft);
+}
+
+.settings-values[aria-busy='true'] > section > div > * {
+  opacity: 0;
+}
+
 /* Set by theme.ts for a moment, so that everything changes between light and dark at once. */
 .theme-transition-off * {
   transition: none !important;
