@@ -57,7 +57,7 @@ export function ClipActions({ downloadUrl, fileName, marked, onMark, onShowBookm
   }
   const item = (props: object, icon: ReactNode) => <GlassButtonGroupItem {...props} className="w-10 px-0! [&_svg]:size-5!">{icon}</GlassButtonGroupItem>
   return (
-    <GlassDropdownMenu>
+    <GlassDropdownMenu tempo="quick">
       <div ref={setBar} className="flex">
         <GlassButtonGroup size="lg" aria-label="Clip">
           {item(mark, markIcon)}
