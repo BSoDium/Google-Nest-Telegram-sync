@@ -204,3 +204,19 @@ async def test_only_recent_events_are_remembered():
     saved = {"device": [[START.isoformat(), end.isoformat()]]}
     assert KnownEvents(saved, ended_after=START).to_json() == saved
     assert KnownEvents(saved, ended_after=end).to_json() == {"device": []}
+
+
+async def test_long_events_are_cut_on_whole_seconds():
+    start = START + datetime.timedelta(milliseconds=266)
+    event = CameraEvent(device=NestDoorbellDevice(None, "device", "Cam"), start_time=start, duration=datetime.timedelta(seconds=150))
+    clips = event.clips()
+    assert [clip.start_time for clip in clips] == [start, START + datetime.timedelta(seconds=60), START + datetime.timedelta(seconds=120)]
+    assert [clip.end_time for clip in clips] == [clip.start_time for clip in clips[1:]] + [event.end_time]
+
+
+async def test_a_little_more_is_requested_than_the_clip_lasts():
+    connection = MagicMock()
+    camera = NestDoorbellDevice(connection, "device", "Cam")
+    camera.download_camera_event(CameraEvent(device=camera, start_time=START, duration=datetime.timedelta(seconds=60)))
+    params = connection.make_nest_get_request.call_args.kwargs["params"]
+    assert params["end_time"] - params["start_time"] == 60_100
