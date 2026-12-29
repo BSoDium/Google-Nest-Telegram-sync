@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronUp, Download } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from '@/components/liquid-glass/glass-button-group'
 import { CrossFade } from '@/components/CrossFade'
 import { useSolidGlass } from '@/lib/solidGlass'
@@ -21,9 +21,11 @@ interface Props {
   onNewer: (() => void) | undefined
   onOlder: (() => void) | undefined
   onEnded: () => void
+  /** On a large screen: what else is known about the clip. */
+  facts?: ReactNode
 }
 
-export function Player({ clip, clock, autoPlay, covered, archiveConnected, onNewer, onOlder, onEnded }: Props) {
+export function Player({ clip, clock, autoPlay, covered, archiveConnected, onNewer, onOlder, onEnded, facts }: Props) {
   const video = useRef<HTMLVideoElement>(null)
   const [failedUrl, setFailedUrl] = useState<string>()
   const url = videoUrl(clip)
@@ -41,7 +43,7 @@ export function Player({ clip, clock, autoPlay, covered, archiveConnected, onNew
 
   return (
     <div className="player flex w-full flex-col wide:mx-auto wide:min-h-0 wide:flex-1 wide:justify-center">
-      <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black">
+      <div className="player-screen relative aspect-video w-full overflow-hidden rounded-2xl bg-black">
         <video
           ref={video}
           src={url}
@@ -75,15 +77,16 @@ export function Player({ clip, clock, autoPlay, covered, archiveConnected, onNew
           )}
         </AnimatePresence>
       </div>
-      <div className="flex items-center gap-1 px-1 py-2 lg:px-0 lg:py-4">
+      <div className="player-caption flex items-center gap-1 px-1 py-2 lg:px-0">
         <div className="min-w-0 flex-1">
           <CrossFade phase={String(clip.id)}>
-            <p className="text-lg font-semibold tabular-nums lg:text-2xl">{clock.timeWithSeconds(clip.startedAt)}</p>
+            <p className="text-lg font-semibold tabular-nums lg:text-xl">{clock.timeWithSeconds(clip.startedAt)}</p>
             <p className="truncate text-sm text-muted">
               {dayLabel(clock.dayOf(clip.startedAt), clock.dayOf(Date.now()))}, {clip.camera}
             </p>
           </CrossFade>
         </div>
+        {facts}
         <ClipActions downloadUrl={url} fileName={`${clock.dayOf(clip.startedAt)} ${clock.timeWithSeconds(clip.startedAt).replaceAll(':', '.')}.mp4`} onOlder={onOlder} onNewer={onNewer} />
       </div>
     </div>

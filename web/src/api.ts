@@ -9,6 +9,9 @@ export interface Clip {
   startedAt: number
   durationMs: number
   size: number
+  /** Null where Telegram did not say. */
+  width: number | null
+  height: number | null
   version: string
   cursor: string
 }
@@ -82,6 +85,17 @@ export const fetchOverview = () => getJson<Overview>('/api/overview')
 
 export const fetchClips = (query: { before?: string; after?: string; day?: string } = {}) =>
   getJson<ClipPage>(`/api/clips?${new URLSearchParams(query)}`)
+
+/** The clips from the end of `day` back to the first one that is `reached`. */
+export async function fetchBackTo(day: string, reached: (clip: Clip) => boolean): Promise<ClipPage> {
+  let page = await fetchClips({ day })
+  const clips = [...page.clips]
+  while (page.more && !page.clips.some(reached)) {
+    page = await fetchClips({ before: clips[clips.length - 1].cursor })
+    clips.push(...page.clips)
+  }
+  return { clips, more: page.more }
+}
 
 export const fetchMe = () => getJson<Me>('/api/me')
 export const fetchSettings = () => getJson<Settings>('/api/settings')

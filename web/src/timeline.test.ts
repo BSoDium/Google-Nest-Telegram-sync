@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import type { Clip, ClipPage } from './api.ts'
 import { addNewer, addOlder, fromPage, refreshLatest } from './timeline.ts'
 
-const clip = (id: number, durationMs = 1000): Clip => ({ id, camera: 'Cam', startedAt: id * 1000, durationMs, size: 1, version: `${durationMs}`, cursor: `${id}` })
+const clip = (id: number, durationMs = 1000): Clip => ({ id, camera: 'Cam', startedAt: id * 1000, durationMs, size: 1, width: 1920, height: 1080, version: `${durationMs}`, cursor: `${id}` })
 const page = (ids: number[], more: boolean): ClipPage => ({ clips: ids.map((id) => clip(id)), more })
 const ids = (timeline: { clips: Clip[] }) => timeline.clips.map(({ id }) => id)
 
