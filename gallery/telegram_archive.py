@@ -53,6 +53,9 @@ class TelegramArchive:
     async def delete(self, ids: list[int]) -> None:
         await self._ensure_connected()
         await self._client.delete_messages(self._channel, ids)
+        # What is known of them would still let their videos be read.
+        for message_id in ids:
+            self._documents.pop(message_id, None)
 
     async def auto_delete_days(self) -> Optional[int]:
         """The channel's own auto-delete timer. Telegram doesn't let bots change it."""

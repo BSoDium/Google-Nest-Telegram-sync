@@ -3,7 +3,7 @@ import { useEffect, type RefObject } from 'react'
 /** TypeScript leaves out `lock`, which iPhones don't have. There, the system's player turns with the phone. */
 type LockableOrientation = Partial<ScreenOrientation> & { lock?: (orientation: 'landscape') => Promise<void> }
 
-/** Turns a phone to landscape while a wide video fills its screen. */
+/** Turns a phone to landscape while a wide video, or an element around it, fills its screen. */
 export function useLandscapeFullScreen(video: RefObject<HTMLVideoElement | null>) {
   useEffect(() => {
     const element = video.current
@@ -11,7 +11,7 @@ export function useLandscapeFullScreen(video: RefObject<HTMLVideoElement | null>
     if (!element || !orientation?.lock || !orientation.unlock) return
     let turned = false
 
-    const isFullScreen = () => document.fullscreenElement === element
+    const isFullScreen = () => document.fullscreenElement?.contains(element) === true
     const turnBack = () => {
       turned = false
       orientation.unlock?.()

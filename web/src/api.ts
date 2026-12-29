@@ -30,6 +30,13 @@ export interface Overview {
   timezone: string
   archiveConnected: boolean
   days: Day[]
+  /** When a clip was last deleted by hand. */
+  lastDeletedAt: number | null
+}
+
+export interface BookmarkedClip extends Clip {
+  /** Moments in the clip, in milliseconds from its start. */
+  bookmarks: number[]
 }
 
 export interface User {
@@ -96,6 +103,24 @@ export async function fetchBackTo(day: string, reached: (clip: Clip) => boolean)
   }
   return { clips, more: page.more }
 }
+
+/** Deletes it from Telegram and the server, or rejects and changes nothing. */
+export async function deleteClip(id: number): Promise<void> {
+  const response = await ask(`/api/clips/${id}`, { method: 'DELETE' })
+  if (!response.ok) throw new Error(`Deleting clip ${id} answered ${response.status}`)
+}
+
+/** The answer has this browser drop the footage it keeps. */
+export async function forgetFootage(): Promise<void> {
+  const response = await ask('/api/device-cache', { method: 'DELETE' })
+  if (!response.ok) throw new Error(`/api/device-cache answered ${response.status}`)
+}
+
+const bookmarkedClips = ({ clips }: { clips: BookmarkedClip[] }) => clips
+/** Newest clip first. */
+export const fetchBookmarks = () => getJson<{ clips: BookmarkedClip[] }>('/api/bookmarks').then(bookmarkedClips)
+export const changeBookmark = (id: number, position: number, on: boolean) =>
+  getJson<{ clips: BookmarkedClip[] }>(`/api/clips/${id}/bookmarks/${position}`, { method: on ? 'PUT' : 'DELETE' }).then(bookmarkedClips)
 
 export const fetchMe = () => getJson<Me>('/api/me')
 export const fetchSettings = () => getJson<Settings>('/api/settings')

@@ -1,21 +1,37 @@
-import { ChevronDown, ChevronUp, Download } from 'lucide-react'
+import { Bookmark } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from '@/components/liquid-glass/glass-button-group'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CrossFade } from '@/components/CrossFade'
-import { useSolidGlass } from '@/lib/solidGlass'
+import { hapticTick } from '@/lib/haptics'
 import { reportConnectionTrouble } from '@/lib/serverReachability'
+import { useStableCallback } from '@/lib/useStableCallback'
 import { thumbnailUrl, videoUrl, type Clip } from './api.ts'
+import { ClipActions, markLabel } from './ClipActions.tsx'
 import { FADE_IN, FADE_OUT } from './motion.ts'
 import { dayLabel, type Clock } from './time.ts'
 import { useLandscapeFullScreen } from './useLandscapeFullScreen.ts'
+import { useMarkAtPlayhead } from './useMarkAtPlayhead.ts'
+import { ControlButton, skip, toggleFullScreen, togglePlaying, VideoControls } from './VideoControls.tsx'
+
+export { SOLID_BAR, SOLID_ITEM } from './ClipActions.tsx'
+
+const SKIP_S = 5
+/** Where the arrow keys, or the space bar, already do something. */
+const HAS_ARROW_KEYS = '[role=slider], [role=toolbar], [role=menu], [role=tablist], [role=listbox], input'
+const HAS_SPACE_KEY = 'button:not([aria-current]), a, input, [role=menu], [role=slider]'
 
 interface Props {
   clip: Clip
   clock: Clock
-  /** False for the clip shown when the app opens, which waits for a tap. */
+  /** False for a clip that nobody chose, which waits for a tap. */
   autoPlay: boolean
-  /** Another page covers the player. */
+  /** Where to start, when a moment was asked for. A new object asks again. */
+  moment: { position: number } | undefined
+  /** Moments in the clip, in milliseconds. */
+  bookmarks: number[]
+  onBookmark: (position: number, on: boolean) => void
+  onDelete: () => void
+  /** Something else has the attention: a page over the player, or a question. */
   covered: boolean
   archiveConnected: boolean
   onNewer: (() => void) | undefined
@@ -25,8 +41,9 @@ interface Props {
   facts?: ReactNode
 }
 
-export function Player({ clip, clock, autoPlay, covered, archiveConnected, onNewer, onOlder, onEnded, facts }: Props) {
+export function Player({ clip, clock, autoPlay, moment, bookmarks, onBookmark, onDelete, covered, archiveConnected, onNewer, onOlder, onEnded, facts }: Props) {
   const video = useRef<HTMLVideoElement>(null)
+  const frame = useRef<HTMLDivElement>(null)
   const [failedUrl, setFailedUrl] = useState<string>()
   const url = videoUrl(clip)
   useLandscapeFullScreen(video)
@@ -41,14 +58,50 @@ export function Player({ clip, clock, autoPlay, covered, archiveConnected, onNew
     if (covered) video.current?.pause()
   }, [covered])
 
+  useEffect(() => {
+    const element = video.current
+    if (!element || !moment) return
+    const start = () => void (element.currentTime = moment.position / 1000)
+    if (element.readyState >= HTMLMediaElement.HAVE_METADATA) return start()
+    element.addEventListener('loadedmetadata', start, { once: true })
+    return () => element.removeEventListener('loadedmetadata', start)
+  }, [url, moment])
+
+  const mark = useMarkAtPlayhead(video, bookmarks)
+  const marks = useMemo(() => bookmarks.map((position) => position / 1000), [bookmarks])
+  const toggleMark = () => {
+    if (!video.current) return
+    hapticTick()
+    if (mark === undefined) onBookmark(Math.round(video.current.currentTime * 1000), true)
+    else onBookmark(mark, false)
+  }
+
+  const onKeyDown = useStableCallback((event: KeyboardEvent) => {
+    const { target } = event
+    if (covered || event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]') || !(target instanceof Element)) return
+    const act = {
+      ' ': () => !target.closest(HAS_SPACE_KEY) && !event.repeat && togglePlaying(video.current),
+      ArrowLeft: () => !target.closest(HAS_ARROW_KEYS) && skip(video.current, -SKIP_S),
+      ArrowRight: () => !target.closest(HAS_ARROW_KEYS) && skip(video.current, SKIP_S),
+      b: () => !event.repeat && toggleMark(),
+      f: () => !event.repeat && toggleFullScreen(frame.current, video.current),
+      m: () => video.current && (video.current.muted = !video.current.muted),
+    }[event.key]
+    // The space bar would also scroll, and press the chosen clip once more.
+    if (act && act() !== false && event.key === ' ') event.preventDefault()
+  })
+  useEffect(() => {
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onKeyDown])
+
   return (
     <div className="player flex w-full flex-col wide:mx-auto wide:min-h-0 wide:flex-1 wide:justify-center">
-      <div className="player-screen relative aspect-video w-full overflow-hidden rounded-2xl bg-black">
+      <div ref={frame} className="player-screen relative aspect-video w-full overflow-hidden rounded-2xl bg-black fullscreen:rounded-none">
         <video
           ref={video}
           src={url}
           poster={thumbnailUrl(clip)}
-          controls
           playsInline
           preload={autoPlay ? 'auto' : 'metadata'}
           onEnded={onEnded}
@@ -57,6 +110,17 @@ export function Player({ clip, clock, autoPlay, covered, archiveConnected, onNew
             reportConnectionTrouble()
           }}
           className="size-full"
+        />
+        <VideoControls
+          video={video}
+          frame={frame}
+          expectedDuration={clip.durationMs / 1000}
+          marks={marks}
+          fullScreenExtra={
+            <ControlButton label={markLabel(mark !== undefined)} shortcut="B" onClick={toggleMark}>
+              <Bookmark aria-hidden className={mark === undefined ? 'size-4.5' : 'size-4.5 fill-current'} />
+            </ControlButton>
+          }
         />
         <AnimatePresence>
           {failedUrl === url && (
@@ -87,40 +151,8 @@ export function Player({ clip, clock, autoPlay, covered, archiveConnected, onNew
           </CrossFade>
         </div>
         {facts}
-        <ClipActions downloadUrl={url} fileName={`${clock.dayOf(clip.startedAt)} ${clock.timeWithSeconds(clip.startedAt).replaceAll(':', '.')}.mp4`} onOlder={onOlder} onNewer={onNewer} />
+        <ClipActions downloadUrl={url} fileName={`${clock.dayOf(clip.startedAt)} ${clock.timeWithSeconds(clip.startedAt).replaceAll(':', '.')}.mp4`} marked={mark !== undefined} onMark={toggleMark} onDelete={archiveConnected ? onDelete : undefined} onOlder={onOlder} onNewer={onNewer} />
       </div>
     </div>
-  )
-}
-
-interface ClipActionsProps extends Pick<Props, 'onOlder' | 'onNewer'> {
-  downloadUrl: string
-  fileName: string
-}
-
-export const SOLID_BAR = 'flex shrink-0 items-center rounded-full border border-black/10 bg-white p-1 dark:border-white/15 dark:bg-[#1c1c1e]'
-export const SOLID_ITEM = 'press flex size-10 items-center justify-center rounded-full hover:bg-foreground/8 disabled:opacity-40'
-
-function ClipActions({ downloadUrl, fileName, onOlder, onNewer }: ClipActionsProps) {
-  const solid = useSolidGlass()
-  const link = { href: downloadUrl, download: fileName, 'aria-label': 'Download clip', title: 'Download clip' }
-  const older = { 'aria-label': 'Older clip', title: 'Older clip (J)', disabled: !onOlder, onClick: onOlder }
-  const newer = { 'aria-label': 'Newer clip', title: 'Newer clip (K)', disabled: !onNewer, onClick: onNewer }
-  if (solid) {
-    return (
-      <div role="group" aria-label="Clip" className={SOLID_BAR}>
-        <a {...link} className={SOLID_ITEM}><Download aria-hidden className="size-4.5" /></a>
-        <button type="button" {...older} className={SOLID_ITEM}><ChevronDown aria-hidden className="size-5" /></button>
-        <button type="button" {...newer} className={SOLID_ITEM}><ChevronUp aria-hidden className="size-5" /></button>
-      </div>
-    )
-  }
-  return (
-    <GlassButtonGroup size="lg" aria-label="Clip">
-      <GlassButtonGroupItem asChild className="w-11 px-0!"><a {...link}><Download aria-hidden /></a></GlassButtonGroupItem>
-      <GlassButtonGroupSeparator />
-      <GlassButtonGroupItem {...older} className="w-11 px-0! [&_svg]:size-5!"><ChevronDown aria-hidden /></GlassButtonGroupItem>
-      <GlassButtonGroupItem {...newer} className="w-11 px-0! [&_svg]:size-5!"><ChevronUp aria-hidden /></GlassButtonGroupItem>
-    </GlassButtonGroup>
   )
 }

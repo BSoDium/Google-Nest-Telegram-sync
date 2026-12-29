@@ -1,17 +1,21 @@
 import { ChevronRight } from 'lucide-react'
-import type { Day } from './api.ts'
+import type { BookmarkedClip, Day } from './api.ts'
+import { BookmarkCards, type PlayMoment } from './BookmarkCards.tsx'
 import { DayStrip } from './DayStrip.tsx'
 import { SectionPage } from './SectionPage.tsx'
-import { dayLabel, monthLabel } from './time.ts'
+import { dayLabel, monthLabel, type Clock } from './time.ts'
 
 interface Props {
   days: Day[]
   today: string
+  clock: Clock | undefined
+  bookmarks: BookmarkedClip[]
+  onPlayMoment: PlayMoment
   onPick: (day: string) => void
   onBack?: () => void
 }
 
-export function DaysPage({ days, today, onPick, onBack }: Props) {
+export function DaysPage({ days, today, clock, bookmarks, onPlayMoment, onPick, onBack }: Props) {
   const months = new Map<string, Day[]>()
   for (const day of days) {
     const month = day.date.slice(0, 7)
@@ -20,6 +24,12 @@ export function DaysPage({ days, today, onPick, onBack }: Props) {
   return (
     <SectionPage title="Days" onBack={onBack}>
       <div className="flex flex-col gap-6">
+        {clock && bookmarks.length > 0 && (
+          <section aria-label="Bookmarks">
+            <h2 className="px-4 pb-2 font-semibold">Bookmarks</h2>
+            <BookmarkCards clips={bookmarks} clock={clock} onPlay={onPlayMoment} className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] *:w-38 *:shrink-0 *:snap-start" />
+          </section>
+        )}
         {[...months].map(([month, monthDays]) => (
           <section key={month} aria-label={monthLabel(month)}>
             <h2 className="px-4 pb-2 font-semibold">{monthLabel(month)}</h2>
