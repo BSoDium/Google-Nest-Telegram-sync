@@ -37,7 +37,7 @@ async function pageFromNetwork(request) {
       const html = await response.clone().text();
       // A new release has new asset names, so the old ones are no longer needed.
       if (previous !== html) await Promise.all((await cache.keys()).map((key) => cache.delete(key)));
-      await cache.put('/', new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
+      await cache.put('/', new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': response.headers.get('Content-Security-Policy') ?? '' } }));
     }
     return response;
   } catch {

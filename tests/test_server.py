@@ -30,6 +30,35 @@ async def test_only_the_owner_gets_in(aiohttp_client, library, tmp_path, path):
     assert (await anyone.get(path, headers={IDENTITY_HEADER: "other@github"})).status == 403
 
 
+@pytest.mark.parametrize("path", ["/api/me", "/api/clips", "/api/clips/1/video", "/api/clips/1/thumbnail"])
+@pytest.mark.parametrize("site", ["cross-site", "same-site"])
+async def test_other_sites_cannot_use_the_api(client, library, archive, path, site):
+    library.store.save(make_clip(1))
+    archive.videos[1] = VIDEO
+    for destination in ("video", "image", "empty", "iframe", "document"):
+        response = await client.get(path, headers={"Sec-Fetch-Site": site, "Sec-Fetch-Dest": destination})
+        assert response.status == 403
+
+
+async def test_other_sites_can_link_to_the_app_but_not_show_it(client):
+    linked = await client.get("/", headers={"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Dest": "document"})
+    assert linked.status == 200
+    assert "frame-ancestors 'none'" in linked.headers["Content-Security-Policy"]
+    framed = await client.get("/", headers={"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Dest": "iframe"})
+    assert framed.status == 403
+
+
+async def test_every_answer_is_closed_to_other_sites(client, library, archive):
+    library.store.save(make_clip(1))
+    archive.videos[1] = VIDEO
+    for path in ("/", "/api/me", "/api/clips/1/video", "/nothing"):
+        assert (await client.get(path)).headers["Cross-Origin-Resource-Policy"] == "same-origin"
+
+
+async def test_a_cursor_too_large_for_the_index_is_refused(client):
+    assert (await client.get(f"/api/clips?before={2 ** 63}:1")).status == 400
+
+
 async def test_paging_goes_both_ways_without_losing_clips_that_start_together(client, library):
     for i in range(1, 6):
         library.store.save(make_clip(i, started_at=i // 2))

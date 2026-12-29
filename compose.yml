@@ -10,6 +10,8 @@ services:
     <<: *image
     container_name: nest-telegram-sync
     restart: always
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     logging:
       driver: json-file
       options:

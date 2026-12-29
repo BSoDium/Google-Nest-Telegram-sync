@@ -84,6 +84,8 @@ pip install -r requirements-dev.txt && pytest
 cd web && npm ci && npm test
 ```
 
+The Python packages are pinned. To change or update them, edit `requirements.in` and run `uv pip compile --universal --python-version 3.13 --generate-hashes requirements.in -o requirements.txt`. Do the same for `requirements-dev`.
+
 To run your own changes, use `docker compose up -d --build`.
 
 ## Credits
