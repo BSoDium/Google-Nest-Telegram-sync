@@ -35,3 +35,6 @@ export const SOLID_PANEL_GLASS: typeof PANEL_GLASS = {
   blur: 0,
   optics: { ...PANEL_GLASS.optics, dark: { ...CLEAR_DARK, tint: 1 } },
 };
+
+// The kit's own tint lets text beneath a toast or a dialog run into the text on it.
+export const OVERLAY_TINT = 0.78;

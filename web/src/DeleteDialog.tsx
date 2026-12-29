@@ -3,7 +3,7 @@ import { useRef } from 'react'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogIcon, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassSlideToConfirm } from '@/components/liquid-glass/glass-slide-to-confirm'
 import { hapticTick } from '@/lib/haptics'
-import { SOLID_PANEL_GLASS } from '@/lib/glassLook'
+import { OVERLAY_TINT, SOLID_PANEL_GLASS } from '@/lib/glassLook'
 import { useSolidGlass } from '@/lib/solidGlass'
 import { clipCount, keepLabel } from './format.ts'
 
@@ -41,7 +41,7 @@ export function DeleteDialog({ deletion, onClose, onConfirm }: Props) {
 
   return (
     <GlassDialog alert open={deletion !== undefined} onOpenChange={(open) => !open && onClose()}>
-      <GlassDialogContent {...(solid ? SOLID_PANEL_GLASS : {})}>
+      <GlassDialogContent {...(solid ? SOLID_PANEL_GLASS : { tint: OVERLAY_TINT })}>
         <GlassDialogIcon className="text-destructive"><Trash2 /></GlassDialogIcon>
         <GlassDialogTitle>Delete {clipCount(deletes)}?</GlassDialogTitle>
         <GlassDialogDescription>

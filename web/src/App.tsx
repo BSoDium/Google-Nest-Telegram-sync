@@ -1,10 +1,10 @@
 import { CalendarDays, Settings2 } from 'lucide-react'
 import { animate, motion } from 'motion/react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CrossFade } from '@/components/CrossFade'
 import { GlassPill } from '@/components/GlassPill'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
-import { SOLID_PANEL_GLASS } from '@/lib/glassLook'
+import { OVERLAY_TINT, SOLID_PANEL_GLASS } from '@/lib/glassLook'
 import { pageChanged } from '@/lib/redrawGlass'
 import { useSolidGlass } from '@/lib/solidGlass'
 import { useMediaQuery } from '@/lib/useMediaQuery'
@@ -171,8 +171,9 @@ export function App() {
     </div>
   )
   const back = isDesktop ? () => go('clips') : undefined
+  // Keyed, so that it stays the same one when the clips have loaded: the tab bar would otherwise start over.
   const around = (
-    <>
+    <Fragment key="around">
       <CoverPage section={section} shown={alreadyShown} isDesktop={isDesktop} onCovered={() => setHidden(true)} onArrived={pageUnderTabs}>
         {section === 'days' ? (
           <DaysPage days={overview?.days ?? []} today={clock?.dayOf(Date.now()) ?? ''} onPick={(day) => void pickDay(day)} onBack={back} />
@@ -187,8 +188,8 @@ export function App() {
           <div className="size-[62px] shrink-0">{profile && <div className="appear">{profile}</div>}</div>
         </div>
       )}
-      <GlassToaster side="top" align={isDesktop ? 'end' : 'center'} gather={!solid} {...(solid ? SOLID_PANEL_GLASS : {})} />
-    </>
+      <GlassToaster side="top" align={isDesktop ? 'end' : 'center'} gather={!solid} {...(solid ? SOLID_PANEL_GLASS : { tint: OVERLAY_TINT })} />
+    </Fragment>
   )
 
   if (!timeline || !overview || !clock || !shown) {
