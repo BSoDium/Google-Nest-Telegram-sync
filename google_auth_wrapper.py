@@ -83,8 +83,8 @@ class GoogleConnection(object):
     def get_camera_state(self, home_id: str) -> Optional[str]:
         return self._ask_home(lambda token: read_camera_state(token, home_id))
 
-    def switch_camera(self, home_id: str, on: bool) -> None:
-        self._ask_home(lambda token: switch_camera(token, home_id, on))
+    def switch_camera(self, home_id: str, agent: str, agent_id: str, on: bool) -> None:
+        self._ask_home(lambda token: switch_camera(token, home_id, agent, agent_id, on))
 
     def _ask_home(self, ask: Callable[[str], T]) -> T:
         try:
@@ -116,7 +116,8 @@ class GoogleConnection(object):
         # One of them would be your Nest Camera, let's find it
         return [
             NestDoorbellDevice(
-                self, device.device_info.agent_info.unique_id, device.device_name, device.device_info.device_id
+                self, device.device_info.agent_info.unique_id, device.device_name, device.device_info.device_id,
+                device.device_info.agent_info.api_project_id
             )
             for device in homegraph_response.home.devices
             if "action.devices.traits.CameraStream" in device.traits

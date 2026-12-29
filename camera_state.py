@@ -5,7 +5,7 @@ import requests
 
 SERVICES_URL = "https://googlehomefoyer-pa.googleapis.com/$rpc/google.internal.home.foyer.v1."
 STATE_URL = SERVICES_URL + "HomeControlService/GetTraits"
-SWITCH_URL = SERVICES_URL + "CameraService/UpdateCameraProperty"
+SWITCH_URL = SERVICES_URL + "HomeControlService/UpdateTraits"
 TIMEOUT_SECONDS = 20
 ON, OFF, OFFLINE = "on", "off", "offline"
 # Where a value has its true or false. The other places are for numbers, texts and so on.
@@ -17,10 +17,13 @@ def read_camera_state(token: str, home_id: str) -> Optional[str]:
     return parse_camera_state(_ask(STATE_URL, token, [[[home_id]]]).json(), home_id)
 
 
-def switch_camera(token: str, home_id: str, on: bool) -> None:
-    """Google answers before the camera has followed, and says nothing about whether it will."""
-    # By position: the camera, nothing, and its properties, of which the first is whether it is on.
-    _ask(SWITCH_URL, token, [home_id, None, [[on]]])
+def switch_camera(token: str, home_id: str, agent: str, agent_id: str, on: bool) -> None:
+    """`agent` is the service that brings the camera to Google Home, and `agent_id` the camera's ID there.
+
+    Google's answer doesn't say whether the camera will follow, so read its state afterwards.
+    """
+    value = [None] * BOOLEAN + [int(on)]
+    _ask(SWITCH_URL, token, [[[[home_id, [agent, agent_id]], [["onOff", [["onOff", value]]]]]]])
 
 
 def _ask(url: str, token: str, message: list) -> requests.Response:

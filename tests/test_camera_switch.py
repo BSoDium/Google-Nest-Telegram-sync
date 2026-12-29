@@ -1,9 +1,13 @@
+from types import SimpleNamespace
+
 import pytest
 
 import camera_state
 from gallery import camera_switch
 from gallery.camera_switch import CameraOffline, CameraSwitch, SwitchFailed
 from gallery.server import IDENTITY_HEADER, create_app
+from google_auth_wrapper import GoogleConnection
+from nest_api import NestDoorbellDevice
 
 HEADERS = {IDENTITY_HEADER: "owner@github"}
 
@@ -114,14 +118,16 @@ async def test_nobody_else_and_no_other_site_can_switch_it(serve):
 
 
 def test_what_is_sent_to_google(monkeypatch):
+    """In the form that switched a real camera."""
     sent = []
 
     class Answer:
         def raise_for_status(self): ...
 
     monkeypatch.setattr(camera_state.requests, "post", lambda url, json, **_: sent.append((url, json)) or Answer())
-    camera_state.switch_camera("token", "cam", False)
+    connection = GoogleConnection.__new__(GoogleConnection)
+    connection._state_auth = SimpleNamespace(get_access_token=lambda: "token")
+    NestDoorbellDevice(connection, "recordings-id", "Camera", "home-id", "agent").switch(False)
     url, message = sent[0]
-    assert url.endswith("CameraService/UpdateCameraProperty")
-    # An explicit false: leaving it out would mean that nothing changes.
-    assert message == ["cam", None, [[False]]]
+    assert url.endswith("HomeControlService/UpdateTraits")
+    assert message == [[[["home-id", ["agent", "recordings-id"]], [["onOff", [["onOff", [None, None, None, 0]]]]]]]]
