@@ -31,13 +31,15 @@ interface Props {
   bookmarked: ReadonlySet<number>
   clock: Clock
   activeMinute: number | undefined
+  /** The active minute is now, as seen by the camera. */
+  live: boolean
   /** Says what the height of a mark means. */
   explained: boolean
   onPick: (day: string, minute: number) => void
 }
 
 /** A day from midnight to midnight. Pointing at it shows the closest clip, and a click plays it. The pictures below it do the same for a keyboard. */
-export function DayTimeline({ date, days, clips, bookmarked, clock, activeMinute, explained, onPick }: Props) {
+export function DayTimeline({ date, days, clips, bookmarked, clock, activeMinute, live, explained, onPick }: Props) {
   const [pointed, setPointed] = useState<number>()
   const today = clock.dayOf(Date.now())
   const minutes = days.find((day) => day.date === date)?.minutes ?? []
@@ -99,7 +101,7 @@ export function DayTimeline({ date, days, clips, bookmarked, clock, activeMinute
                 exit={{ opacity: 0, transition: FADE_OUT }}
                 className="pointer-events-none absolute inset-0"
               >
-                <span className="absolute inset-y-0 left-0 w-[3px] rounded-full bg-brand" />
+                <span className={`absolute inset-y-0 left-0 w-[3px] rounded-full transition-colors duration-(--calm) ${live ? 'bg-tally' : 'bg-brand'}`} />
               </motion.span>
             )}
           </AnimatePresence>

@@ -1,12 +1,11 @@
 import { KeyRound, Maximize, TriangleAlert, Unplug, VideoOff, Volume2, VolumeX } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CrossFade } from '@/components/CrossFade'
-import { GlassActionPill } from '@/components/GlassActionPill'
 import { GlassButtonGroup, GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group'
 import { useSolidGlass } from '@/lib/solidGlass'
 import type { LiveProblem } from './api.ts'
-import { FullNotice } from './FullNotice.tsx'
+import { FactList } from './ClipFacts.tsx'
 import { FADE_IN, FADE_OUT } from './motion.ts'
 import { SOLID_BAR, SOLID_ITEM } from './Player.tsx'
 import { SectionPage } from './SectionPage.tsx'
@@ -29,58 +28,94 @@ function fillScreen(video: PhoneVideo | null) {
   else video.webkitEnterFullscreen?.()
 }
 
-interface Props {
-  onBack?: () => void
+interface LiveViewProps {
+  /** On a large screen: what else is known, besides the resolution. */
+  facts?: [string, string | undefined][]
+  /** The picture came or went. Whoever listens says that it is live. */
+  onAirChange?: (onAir: boolean) => void
 }
 
-export function LivePage({ onBack }: Props) {
+/** The live picture with what is known about it below. Whatever happens, it keeps its place: waiting and problems are shown where the picture would be. */
+export function LiveView({ facts, onAirChange }: LiveViewProps) {
   const video = useRef<HTMLVideoElement>(null)
   const { state, start } = useLiveView(video)
   // Browsers only play by themselves without sound.
   const [muted, setMuted] = useState(true)
   useLandscapeFullScreen(video)
   const playing = state.phase === 'playing'
-  const problem = !playing && state.problem ? PROBLEMS[state.problem] : undefined
+  const problem = state.phase !== 'playing' ? state.problem : undefined
+  const [resolution, setResolution] = useState<string>()
+
+  useEffect(() => {
+    onAirChange?.(playing)
+    return () => onAirChange?.(false)
+  }, [playing, onAirChange])
 
   return (
+    <div className="live-player mx-auto">
+      <div className="live-screen player-screen relative aspect-video w-full overflow-hidden rounded-2xl bg-neutral-950 text-white dark:bg-surface">
+        <video ref={video} muted={muted} playsInline onResize={({ currentTarget: { videoWidth, videoHeight } }) => setResolution(videoWidth ? `${videoWidth} × ${videoHeight}` : undefined)} aria-label="Live view" data-playing={playing || undefined} className="size-full bg-black opacity-0 transition-opacity duration-(--calm) data-playing:opacity-100" />
+        <AnimatePresence initial={false}>
+          {!playing && (
+            <motion.div key={problem ?? 'connecting'} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: FADE_IN }} exit={{ opacity: 0, transition: FADE_OUT }} className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center text-balance">
+              {problem ? <LiveNotice {...PROBLEMS[problem]} retrying={state.phase === 'connecting'} onRetry={start} /> : <Connecting />}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+      <div className="player-caption flex min-h-15 items-center gap-1 px-1 py-2 lg:px-0">
+        <div className="min-w-0 flex-1">
+          <CrossFade phase={playing ? state.camera : problem ? 'problem' : 'connecting'}>
+            <p className="truncate text-lg font-semibold lg:text-xl">{playing ? state.camera : 'Live view'}</p>
+            <p className="flex items-center gap-1.5 text-sm text-muted">
+              {playing && !onAirChange && <span aria-hidden className="size-2 rounded-full bg-tally" />}
+              {playing ? (onAirChange ? 'Happening now' : 'Live') : problem ? 'Tries again when you come back' : 'Connecting'}
+            </p>
+          </CrossFade>
+        </div>
+        {facts && <FactList facts={[...facts, ['Resolution', (playing && resolution) || '–']]} />}
+        <LiveActions muted={muted} disabled={!playing} onMutedChange={setMuted} onFillScreen={() => fillScreen(video.current)} />
+      </div>
+    </div>
+  )
+}
+
+/** The camera of the icon, with its ring closing in on a connection. */
+function Connecting() {
+  return (
+    <div role="status" className="appear-late flex flex-col items-center gap-3 text-sm">
+      <svg aria-hidden viewBox="0 0 48 48" className="size-12" fill="none" strokeWidth="4" strokeLinecap="round">
+        <circle cx="24" cy="24" r="20" className="stroke-white/15" />
+        <circle cx="24" cy="24" r="20" pathLength="100" strokeDasharray="28 72" className="live-ring stroke-[#5b9bff]" />
+        <circle cx="24" cy="24" r="6" className="live-lens fill-white" />
+      </svg>
+      <p>Connecting to the camera</p>
+      <p className="live-slow -mt-2 text-white/60">It is taking a little longer than usual</p>
+    </div>
+  )
+}
+
+function LiveNotice({ icon, title, description, retrying, onRetry }: (typeof PROBLEMS)[LiveProblem] & { retrying: boolean; onRetry: () => void }) {
+  return (
+    <>
+      <div role="alert" className="flex max-w-sm flex-col items-center">
+        <span aria-hidden className="mb-2 text-white/60 [&_svg]:size-7">{icon}</span>
+        <p className="font-semibold">{title}</p>
+        <p className="mt-0.5 text-sm text-white/70">{description}</p>
+      </div>
+      <button type="button" disabled={retrying} onClick={onRetry} className="press mt-3 h-9 min-w-28 rounded-full bg-white/15 px-4 text-sm font-semibold hover:bg-white/22 disabled:opacity-70">
+        {retrying ? 'Checking…' : 'Try again'}
+      </button>
+    </>
+  )
+}
+
+/** Live view on a phone. */
+export function LivePage({ onBack }: { onBack?: () => void }) {
+  return (
     <SectionPage title="Live" onBack={onBack} fitted>
-      {problem && (
-        <div className="appear grid flex-1">
-          <FullNotice {...problem}>
-            <GlassActionPill answering={state.phase === 'connecting'} onClick={start} className="h-11 min-w-36 sm:h-9">
-              {state.phase === 'connecting' ? 'Checking…' : 'Try again'}
-            </GlassActionPill>
-            <p className="text-xs text-muted">This page tries again when you come back to it.</p>
-          </FullNotice>
-        </div>
-      )}
-      {/* Only hidden, since the live view needs the video before it can play. */}
-      <div hidden={problem !== undefined} className="live-room min-h-0 flex-1">
-        <div className="live-player mx-auto">
-          <div data-playing={playing || undefined} className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black text-white dark:not-data-playing:bg-surface">
-            <video ref={video} muted={muted} playsInline aria-label="Live view" data-playing={playing || undefined} className="size-full opacity-0 transition-opacity duration-(--calm) data-playing:opacity-100" />
-            <AnimatePresence initial={false}>
-              {!playing && (
-                <motion.p role="status" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: FADE_IN }} exit={{ opacity: 0, transition: FADE_OUT }} className="absolute inset-0 flex items-center justify-center text-sm text-white/70">
-                  <span className="appear-late">Connecting to the camera…</span>
-                </motion.p>
-              )}
-            </AnimatePresence>
-          </div>
-          <div className="flex min-h-15 items-center gap-1 px-1 py-2 lg:py-4">
-            <div className="min-w-0 flex-1">
-              <CrossFade phase={playing ? state.camera : 'none'}>
-                {playing && (
-                  <>
-                    <p className="truncate text-lg font-semibold">{state.camera}</p>
-                    <p className="flex items-center gap-1.5 text-sm text-muted"><span aria-hidden className="size-2 rounded-full bg-tally" />Live</p>
-                  </>
-                )}
-              </CrossFade>
-            </div>
-            <LiveActions muted={muted} disabled={!playing} onMutedChange={setMuted} onFillScreen={() => fillScreen(video.current)} />
-          </div>
-        </div>
+      <div className="live-room min-h-0 flex-1">
+        <LiveView />
       </div>
     </SectionPage>
   )

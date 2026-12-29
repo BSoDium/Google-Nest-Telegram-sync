@@ -12,9 +12,12 @@ export function useSection() {
   // Some browsers show the previous page during the back gesture. Fading to it after that would look like a glitch.
   const [shown, setShown] = useState(false)
   const openedHere = useRef(false)
+  // The browser goes back a moment after it was asked to. Asking again in between would leave the app.
+  const leaving = useRef(false)
 
   useEffect(() => {
     const read = (event: PopStateEvent) => {
+      leaving.current = false
       setShown(event.hasUAVisualTransition)
       setSection(sectionInAddress())
       if (sectionInAddress() === 'clips') openedHere.current = false
@@ -26,7 +29,11 @@ export function useSection() {
   const go = useCallback((next: Section) => {
     const current = sectionInAddress()
     if (next === current) return
-    if (next === 'clips' && openedHere.current) return history.back()
+    if (next === 'clips' && openedHere.current) {
+      if (!leaving.current) history.back()
+      leaving.current = true
+      return
+    }
     // One step back always leads to the clips, however many tabs were visited.
     if (next !== 'clips' && current === 'clips') {
       history.pushState(null, '', `#${next}`)

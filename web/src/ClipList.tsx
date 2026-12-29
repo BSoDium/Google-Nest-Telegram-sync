@@ -15,6 +15,8 @@ interface Props {
   overview: Overview
   clock: Clock
   selected: Clip | undefined
+  /** Live view is open instead of a clip. */
+  live?: boolean
   failed: boolean
   unseen: ReadonlySet<number>
   /** The clips with a bookmark. */
@@ -26,7 +28,8 @@ interface Props {
   onPick?: (day: string, minute: number) => void
 }
 
-export function ClipList({ timeline, overview, clock, selected, failed, unseen, bookmarked, onSelect, onOlder, onNewer, onPick }: Props) {
+export function ClipList({ timeline, overview, clock, selected: chosen, live = false, failed, unseen, bookmarked, onSelect, onOlder, onNewer, onPick }: Props) {
+  const selected = live ? undefined : chosen
   const { clips, hasOlder, hasNewer } = timeline
   const Item = onPick ? ClipTile : ClipRow
   const end = useRef<HTMLDivElement>(null)
@@ -67,8 +70,8 @@ export function ClipList({ timeline, overview, clock, selected, failed, unseen, 
           <section key={date} aria-label={dayLabel(date, today)}>
             {onPick ? (
               // Above the next one while it shows a picture below itself.
-              <header className="sticky top-0 z-10 bg-background px-4 pb-2 hover:z-20">
-                <DayTimeline date={date} days={allDays} clips={dayClips} bookmarked={bookmarked} clock={clock} activeMinute={active} explained={index === 0} onPick={onPick} />
+              <header className="sticky top-0 z-10 bg-background px-4 pt-3 pb-2 hover:z-20">
+                <DayTimeline date={date} days={allDays} clips={dayClips} bookmarked={bookmarked} clock={clock} activeMinute={live && date === today ? clock.minuteOfDay(Date.now()) : active} live={live} explained={index === 0} onPick={onPick} />
               </header>
             ) : (
               <header className="sticky top-0 z-10 bg-background px-4 pt-3 pb-2">
