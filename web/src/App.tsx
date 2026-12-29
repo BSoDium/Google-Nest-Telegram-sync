@@ -274,7 +274,7 @@ export function App() {
           <div className="size-[62px] shrink-0">{profile && <div className="appear">{profile}</div>}</div>
         </div>
       )}
-      <GlassToaster side="top" align={isDesktop ? 'end' : 'center'} gather={!solid} {...(solid ? SOLID_PANEL_GLASS : { tint: OVERLAY_TINT })} />
+      <GlassToaster side="top" align="center" gather={!solid} {...(solid ? SOLID_PANEL_GLASS : { tint: OVERLAY_TINT })} />
     </Fragment>
   )
 
