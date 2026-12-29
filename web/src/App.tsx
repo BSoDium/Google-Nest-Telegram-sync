@@ -16,7 +16,6 @@ import { ClipList } from './ClipList.tsx'
 import { CoverPage, CoverPanel } from './CoverPage.tsx'
 import { DesktopClips } from './DesktopClips.tsx'
 import { DeleteClipDialog } from './DeleteDialog.tsx'
-import { NameBookmarkDialog } from './NameBookmarkDialog.tsx'
 import { DaysPage } from './DaysPage.tsx'
 import { LivePage, LiveView } from './LivePage.tsx'
 import { FADE_IN, FADE_OUT } from './motion.ts'
@@ -75,7 +74,6 @@ export function App() {
   /** On a large screen, where they take the place of the chart of all days. */
   const [showsBookmarks, setShowsBookmarks] = useState(false)
   const [deleting, setDeleting] = useState<Clip>()
-  const [naming, setNaming] = useState<{ clip: Clip; position: number }>()
   const scroller = useRef<HTMLDivElement>(null)
   const tabs = useRef<HTMLDivElement>(null)
   // Fades the list by covering it: the glass above keeps a picture of the list, which would be a faded one.
@@ -213,17 +211,13 @@ export function App() {
   // A phone has them at the top of its page of days.
   const findBookmarks = () => (isDesktop ? setShowsBookmarks(true) : go('days'))
 
-  const nameBookmark = useStableCallback((clip: Clip, position: number) => setNaming({ clip, position }))
+  const nameBookmark = useStableCallback((clip: Clip, position: number, label: string) => changeBookmark(clip, position, true, label))
 
   const bookmark = (clip: Clip, position: number, on: boolean) => {
     const label = bookmarks.labelOf(clip.id, position)
-    if (on && clock) {
-      toast(`Bookmarked ${clock.timeWithSeconds(clip.startedAt + position)}`, {
-        id: 'bookmark',
-        cancel: isDesktop && showsBookmarks ? undefined : { label: 'Show all', onCancel: findBookmarks },
-        action: { label: 'Name', onAction: () => nameBookmark(clip, position) },
-      })
-    } else if (label) {
+    if (on && clock && !(isDesktop && showsBookmarks)) {
+      toast(`Bookmarked ${clock.timeWithSeconds(clip.startedAt + position)}`, { id: 'bookmark', action: { label: 'Show all', onAction: findBookmarks } })
+    } else if (!on && label) {
       toast(`Removed “${label}”`, { id: 'bookmark', action: { label: 'Undo', onAction: () => changeBookmark(clip, position, true, label) } })
     }
     changeBookmark(clip, position, on)
@@ -282,15 +276,6 @@ export function App() {
         onClose={() => setDeleting(undefined)}
         onConfirm={() => confirmDelete(deleting!)}
       />
-      <NameBookmarkDialog
-        bookmark={naming && clock && {
-          ...naming,
-          when: `${dayLabel(clock.dayOf(naming.clip.startedAt), clock.dayOf(Date.now()))}, ${clock.timeWithSeconds(naming.clip.startedAt + naming.position)}`,
-          label: bookmarks.labelOf(naming.clip.id, naming.position),
-        }}
-        onClose={() => setNaming(undefined)}
-        onSave={({ clip, position }, label) => changeBookmark(clip, position, true, label)}
-      />
       {!isDesktop && (
         // Left out of each other's picture: the two lie side by side, and drawing one glass into another is the slowest part of it.
         <div ref={tabs} data-glass-skip="" className="tabs pointer-events-none fixed bottom-(--floating-bottom) z-40 flex items-end justify-center gap-2 *:pointer-events-auto">
@@ -341,8 +326,6 @@ export function App() {
       moment={moment}
       bookmarks={bookmarks.of(shown.id)}
       onBookmark={(position, on) => bookmark(shown, position, on)}
-      labelOf={(position) => bookmarks.labelOf(shown.id, position)}
-      onNameBookmark={(position) => nameBookmark(shown, position)}
       onShowBookmarks={findBookmarks}
       onDelete={() => setDeleting(shown)}
       covered={covered || live || deleting !== undefined}

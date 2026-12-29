@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { BookmarkedClip, Day } from './api.ts'
-import { BookmarkCards, type OnMoment } from './BookmarkCards.tsx'
+import { BookmarkCards, type NameMoment, type PlayMoment } from './BookmarkCards.tsx'
 import { nearestMinute } from './dayStats.ts'
 import { HourAxis, minuteAt, MINUTES_PER_DAY, share } from './DayTimeline.tsx'
 import { clipCount } from './format.ts'
@@ -22,8 +22,8 @@ interface Props {
 interface PanelProps extends Props {
   clock: Clock
   bookmarks: BookmarkedClip[]
-  onPlayMoment: OnMoment
-  onNameMoment: OnMoment
+  onPlayMoment: PlayMoment
+  onNameMoment: NameMoment
   showsBookmarks: boolean
   onShowBookmarks: (show: boolean) => void
 }

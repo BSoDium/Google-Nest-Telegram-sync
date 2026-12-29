@@ -1,6 +1,6 @@
 import { ChevronRight } from 'lucide-react'
 import type { BookmarkedClip, Day } from './api.ts'
-import { BookmarkCards, type OnMoment } from './BookmarkCards.tsx'
+import { BookmarkCards, type NameMoment, type PlayMoment } from './BookmarkCards.tsx'
 import { DayStrip } from './DayStrip.tsx'
 import { SectionPage } from './SectionPage.tsx'
 import { dayLabel, monthLabel, type Clock } from './time.ts'
@@ -10,8 +10,8 @@ interface Props {
   today: string
   clock: Clock | undefined
   bookmarks: BookmarkedClip[]
-  onPlayMoment: OnMoment
-  onNameMoment: OnMoment
+  onPlayMoment: PlayMoment
+  onNameMoment: NameMoment
   onPick: (day: string) => void
   onBack?: () => void
 }

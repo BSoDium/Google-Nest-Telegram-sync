@@ -2,7 +2,7 @@ import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { useMemo, useRef, type ReactNode } from 'react'
 import { redrawGlass } from '@/lib/redrawGlass'
 import type { BookmarkedClip, Clip, Overview } from './api.ts'
-import type { OnMoment } from './BookmarkCards.tsx'
+import type { NameMoment, PlayMoment } from './BookmarkCards.tsx'
 import { DaysChart } from './DaysChart.tsx'
 import { FeedDivider } from './FeedDivider.tsx'
 import { FeedStatus } from './FeedStatus.tsx'
@@ -24,8 +24,8 @@ interface Props {
   clock: Clock
   selected: Clip
   bookmarks: BookmarkedClip[]
-  onPlayMoment: OnMoment
-  onNameMoment: OnMoment
+  onPlayMoment: PlayMoment
+  onNameMoment: NameMoment
   showsBookmarks: boolean
   onShowBookmarks: (show: boolean) => void
   onPick: (day: string, minute?: number) => void

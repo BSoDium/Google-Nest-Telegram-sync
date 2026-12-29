@@ -163,6 +163,31 @@
   scroll-margin-block: 6rem;
 }
 
+/* Registered, so that the fades of a title can come and go softly. */
+@property --fade-before {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-after {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+.editable-title {
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade-before) calc(100% - var(--fade-after)), transparent);
+  transition:
+    --fade-before var(--quick),
+    --fade-after var(--quick);
+  &[data-more-before] {
+    --fade-before: 20px;
+  }
+  &[data-more-after] {
+    --fade-after: 20px;
+  }
+}
+
 /* Feedback for a finger or the mouse on a button. */
 .press {
   transition:
