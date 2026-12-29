@@ -18,7 +18,7 @@ export function BookmarkCards({ clips, clock, onPlay, className }: Props) {
     <ul className={className}>
       {clips.flatMap((clip) => clip.bookmarks.map((position) => (
         <li key={`${clip.id}-${position}`}>
-          <button type="button" onClick={() => onPlay(clip, position)} className="press block w-full text-left">
+          <button type="button" onClick={() => onPlay(clip, position)} className="press block w-full text-left [--pressed:0.98]">
             <ClipPicture clip={clip} className="w-full" />
             <span className="mt-1.5 block font-medium tabular-nums">{clock.timeWithSeconds(clip.startedAt + position)}</span>
             <span className="block truncate text-sm text-muted">{dayLabel(clock.dayOf(clip.startedAt), today)}</span>
