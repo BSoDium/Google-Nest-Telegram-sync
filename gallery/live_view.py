@@ -77,18 +77,18 @@ class LiveView:
             await self._session.close()
 
     async def start(self, offer: str) -> dict:
-        camera = await self._find_camera()
+        camera = await self.find_camera()
         results = await self._command(camera, "GenerateWebRtcStream", {"offerSdp": offer})
         return {"camera": camera.name, "answer": results["answerSdp"], "session": results["mediaSessionId"], "expiresAt": results["expiresAt"]}
 
     async def extend(self, session: str) -> dict:
-        results = await self._command(await self._find_camera(), "ExtendWebRtcStream", {"mediaSessionId": session})
+        results = await self._command(await self.find_camera(), "ExtendWebRtcStream", {"mediaSessionId": session})
         return {"session": results["mediaSessionId"], "expiresAt": results["expiresAt"]}
 
     async def stop(self, session: str) -> dict:
-        return await self._command(await self._find_camera(), "StopWebRtcStream", {"mediaSessionId": session})
+        return await self._command(await self.find_camera(), "StopWebRtcStream", {"mediaSessionId": session})
 
-    async def _find_camera(self) -> Camera:
+    async def find_camera(self) -> Camera:
         """The first camera that can be watched in a browser."""
         if self._camera is None:
             listed = await self._call("GET", f"enterprises/{self._credentials.project_id}/devices")

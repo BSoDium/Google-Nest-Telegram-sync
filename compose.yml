@@ -1,10 +1,13 @@
+x-image: &image
+  image: ghcr.io/bsodium/google-nest-telegram-sync:latest
+  build:
+    context: .
+    dockerfile: Dockerfile
+    target: production
+
 services:
   nest-telegram-sync:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: production
-    image: ghcr.io/bsodium/nest-telegram-sync:latest
+    <<: *image
     container_name: nest-telegram-sync
     restart: always
     logging:
@@ -13,12 +16,26 @@ services:
         max-size: "10m"
         max-file: "3"
     env_file:
-      - .env
+      - path: .env
+        # Without it, the app says how to create it.
+        required: false
     # The web app. Only for Tailscale Serve on this machine: see the README before exposing it.
     ports:
       - "127.0.0.1:${WEB_HOST_PORT:-4757}:8080"
     volumes:
       - nest-data:/data
+
+  # Creates .env: docker compose run --rm setup
+  setup:
+    <<: *image
+    profiles: [setup]
+    command: ["python3", "setup_wizard.py"]
+    # So that it can write to this folder. The file it creates belongs to the folder's owner.
+    user: root
+    environment:
+      SETUP_DIR: /setup
+    volumes:
+      - .:/setup
 
 volumes:
   nest-data:

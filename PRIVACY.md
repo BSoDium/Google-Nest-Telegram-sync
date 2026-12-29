@@ -8,7 +8,7 @@ Clips is this repository's software, run by one person on their own server, for 
 
 **How long it is kept.** Clips stay in the Telegram channel until they are deleted there, or until they reach the age limit set in the app or the channel's own auto-delete timer. The video cache has a size limit, and older videos are removed from it.
 
-**Removing access.** The owner can remove the sign-in given to Clips at any time on [Google's third-party connections page](https://myaccount.google.com/connections). The clip sync uses a separate token, described in the [README](README.md#getting-your-credentials), which stays on the server until the owner deletes it. The owner can also delete the server's data.
+**Removing access.** The owner can remove the sign-in given to Clips at any time on [Google's third-party connections page](https://myaccount.google.com/connections). The clip sync uses a separate token, described in the [README](README.md#set-up), which stays on the server until the owner deletes it. The owner can also delete the server's data.
 
 **Other copies.** Anyone who runs their own copy of this software is responsible for the data it handles.
 

@@ -8,9 +8,12 @@ from telegram_sync import TelegramEventsSync
 from gallery.service import start_gallery
 
 import os
+import sys
 import datetime
 import asyncio
+import requests
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from glocaltokens.exceptions import AuthenticationError, HomegraphError
 
 
 GOOGLE_MASTER_TOKEN = os.getenv("GOOGLE_MASTER_TOKEN")
@@ -19,22 +22,41 @@ GOOGLE_USERNAME = os.getenv("GOOGLE_USERNAME")
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 TELEGRAM_CHANNEL_ID = os.getenv("TELEGRAM_CHANNEL_ID")
 
-TIMEZONE = os.getenv("TIMEZONE", "Europe/Paris")
+TIMEZONE = os.getenv("TIMEZONE") or "Europe/Paris"
 
-assert GOOGLE_MASTER_TOKEN and GOOGLE_USERNAME and TELEGRAM_CHANNEL_ID and TELEGRAM_BOT_TOKEN
+SETUP_COMMAND = "docker compose run --rm setup"
 
 REFRESH_EVERY_X_MINUTES=2
 
 
+def missing_settings() -> list[str]:
+    required = ("GOOGLE_MASTER_TOKEN", "GOOGLE_USERNAME", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHANNEL_ID")
+    return [name for name in required if not os.getenv(name)]
+
+
+def find_cameras() -> list:
+    try:
+        cameras = GoogleConnection(GOOGLE_MASTER_TOKEN, GOOGLE_USERNAME).get_nest_camera_devices()
+    except ValueError:
+        sys.exit(f"GOOGLE_MASTER_TOKEN is not a valid token. Get one with: {SETUP_COMMAND}")
+    except AuthenticationError as error:
+        sys.exit(f"Google refused the sign-in ({error.error}). Sign in again with: {SETUP_COMMAND}")
+    except (HomegraphError, requests.RequestException) as error:
+        sys.exit(f"The list of cameras could not be read from Google: {error}")
+    if cameras:
+        logger.info(f"Cameras found: {', '.join(camera.device_name for camera in cameras)}")
+    else:
+        logger.warning(f"No Nest camera found for {GOOGLE_USERNAME}. Check that this account sees one in the Google Home app.")
+    return cameras
+
+
 async def main():
+    if missing := missing_settings():
+        sys.exit(f"Not set up yet, {', '.join(missing)} missing. Run: {SETUP_COMMAND}")
+
     logger.info("Welcome to the Google Nest Doorbell <-> Telegram Syncer")
 
-    logger.info("Initializing the Google connection using the master_token")
-    google_connection = GoogleConnection(GOOGLE_MASTER_TOKEN, GOOGLE_USERNAME)
-
-    logger.info("Getting Camera Devices")
-    nest_camera_devices = google_connection.get_nest_camera_devices()
-    logger.info(f"Found {len(nest_camera_devices)} Camera Device{'s' if len(nest_camera_devices) > 1 else ''}")
+    nest_camera_devices = find_cameras()
 
     library, _gallery = await start_gallery(TELEGRAM_BOT_TOKEN, TELEGRAM_CHANNEL_ID, TIMEZONE)
 

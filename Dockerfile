@@ -1,5 +1,6 @@
 ### Web app
-FROM node:24-slim AS web-build
+# Its output is the same for every platform, so it is built once, natively.
+FROM --platform=$BUILDPLATFORM node:24-slim AS web-build
 
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
