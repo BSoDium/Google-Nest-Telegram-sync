@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/app-dark.jpg">
-  <img src="docs/app-light.jpg" alt="The web app: a clip playing above the timeline of the day" width="240" align="right">
+  <img src="docs/app-light.jpg" alt="The web app: a clip playing above the timeline of the day" width="190" align="right">
 </picture>
 
 Nest cameras without a subscription only keep their recordings for a few hours. Clips runs on a computer that stays on, and sends each recording to a private Telegram channel, where it stays.
