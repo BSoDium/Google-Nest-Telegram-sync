@@ -16,6 +16,12 @@ except ValueError:
     z_date_parser = dateutil.parser.parse
 
 
+# Longer events are saved as several clips: a bot can only send 50 MB at once.
+CLIP_LENGTH = datetime.timedelta(minutes=1)
+# A shorter rest goes with the clip before it.
+SHORTEST_CLIP = datetime.timedelta(seconds=5)
+
+
 class CameraEvent(BaseModel):
     model_config = {"arbitrary_types_allowed": True}
 
@@ -46,6 +52,17 @@ class CameraEvent(BaseModel):
         return CameraEvent(
             device=nest_device,
             start_time=z_date_parser(xml_period_attributes["programDateTime"]),
-            duration=min(datetime.timedelta(minutes=1), isodate.parse_duration(
-                xml_period_attributes["duration"]))
+            duration=isodate.parse_duration(xml_period_attributes["duration"])
         )
+
+    def clips(self) -> list[CameraEvent]:
+        """The event in parts short enough to send. Those already there keep their start when the event grows."""
+        clips = []
+        start = self.start_time
+        while start < self.end_time:
+            end = min(start + CLIP_LENGTH, self.end_time)
+            if self.end_time - end < SHORTEST_CLIP:
+                end = self.end_time
+            clips.append(CameraEvent(device=self.device, start_time=start, duration=end - start))
+            start = end
+        return clips
