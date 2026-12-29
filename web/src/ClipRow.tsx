@@ -42,7 +42,7 @@ export const ClipRow = memo(function ClipRow({ clip, clock, showCamera, selected
           <span className="absolute right-1 bottom-1 rounded bg-black/70 px-1 text-xs text-white tabular-nums">{duration}</span>
         </span>
         <span className="min-w-0">
-          <span className={`block text-xl font-medium tabular-nums transition-colors duration-(--quick) ${selected ? 'text-tally' : ''}`}>{clock.time(clip.startedAt)}</span>
+          <span className={`block text-xl font-medium tabular-nums transition-colors duration-(--quick) ${selected ? 'text-brand' : ''}`}>{clock.time(clip.startedAt)}</span>
           {showCamera && <span className="block truncate text-sm text-muted">{clip.camera}</span>}
         </span>
         {unseen && <NewBadge />}

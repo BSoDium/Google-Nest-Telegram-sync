@@ -15,14 +15,15 @@
   --color-surface: var(--surface);
   --color-muted: var(--muted);
   --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
   --color-tally: var(--tally);
-  --color-tally-strong: var(--tally-strong);
   /* Names used by the components shared with WhatsApp Curtain. */
   --color-group: var(--surface);
   --color-muted-foreground: var(--muted);
   --color-border: var(--line);
   --color-input: var(--line);
-  --color-ring: var(--tally);
+  --color-ring: var(--brand);
   --color-active: #10b981;
   --color-destructive: var(--destructive);
 }
@@ -33,11 +34,13 @@
   --surface: oklch(0.96 0 0);
   --muted: oklch(0.5 0 0);
   --line: oklch(0.9 0 0);
-  /* The red light on a camera that is recording. */
-  --tally: oklch(0.63 0.22 31);
-  /* The same red, dark enough for white text and for small text on white. */
-  --tally-strong: oklch(0.55 0.2 31);
-  --tab-bar-accent: var(--tally-strong);
+  /* The blue of the camera in the icon. */
+  --brand: #1860f2;
+  /* The same blue, dark enough for white text and for small text on white. */
+  --brand-strong: #1553e6;
+  --tab-bar-accent: var(--brand-strong);
+  /* The red light on a camera that is live, and nothing else. */
+  --tally: #f0103c;
   --destructive: oklch(0.55 0.23 27);
   /* The same feel as motion.ts, for what only needs CSS. */
   --quick: 160ms;
@@ -54,8 +57,10 @@
     --surface: oklch(0.225 0 0);
     --muted: oklch(0.708 0 0);
     --line: oklch(1 0 0 / 12%);
-    --tally: oklch(0.7 0.2 33);
-    --tab-bar-accent: oklch(0.76 0.16 35);
+    --brand: #5b9bff;
+    --brand-strong: #1f63f5;
+    --tab-bar-accent: #7db2ff;
+    --tally: #ff4a5e;
     --destructive: oklch(0.6 0.22 27);
     color-scheme: dark;
   }
@@ -74,7 +79,7 @@
     cursor: pointer;
   }
   :focus-visible {
-    outline: 2px solid var(--tally);
+    outline: 2px solid var(--brand);
     outline-offset: 2px;
   }
 }
