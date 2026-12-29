@@ -43,10 +43,9 @@ export function LivePage({ onBack }: Props) {
   const problem = !playing && state.problem ? PROBLEMS[state.problem] : undefined
 
   return (
-    <SectionPage title="Live" onBack={onBack} roomy>
+    <SectionPage title="Live" onBack={onBack} fitted>
       {problem && (
-        // The room between the title and the tab bar.
-        <div className="appear grid min-h-[calc(100dvh-var(--floating-bottom)-12rem)]">
+        <div className="appear grid flex-1">
           <FullNotice {...problem}>
             <GlassActionPill answering={state.phase === 'connecting'} onClick={start} className="h-11 min-w-36 sm:h-9">
               {state.phase === 'connecting' ? 'Checking…' : 'Try again'}
@@ -56,29 +55,31 @@ export function LivePage({ onBack }: Props) {
         </div>
       )}
       {/* Only hidden, since the live view needs the video before it can play. */}
-      <div hidden={problem !== undefined} className="player w-full wide:mx-auto">
-        <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black text-white">
-          <video ref={video} muted={muted} playsInline aria-label="Live view" data-playing={playing || undefined} className="size-full opacity-0 transition-opacity duration-(--calm) data-playing:opacity-100" />
-          <AnimatePresence initial={false}>
-            {!playing && (
-              <motion.p role="status" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: FADE_IN }} exit={{ opacity: 0, transition: FADE_OUT }} className="absolute inset-0 flex items-center justify-center text-sm text-white/70">
-                <span className="appear-late">Connecting to the camera…</span>
-              </motion.p>
-            )}
-          </AnimatePresence>
-        </div>
-        <div className="flex min-h-15 items-center gap-1 px-1 py-2 lg:py-4">
-          <div className="min-w-0 flex-1">
-            <CrossFade phase={playing ? state.camera : 'none'}>
-              {playing && (
-                <>
-                  <p className="truncate text-lg font-semibold">{state.camera}</p>
-                  <p className="flex items-center gap-1.5 text-sm text-muted"><span aria-hidden className="size-2 rounded-full bg-tally" />Live</p>
-                </>
+      <div hidden={problem !== undefined} className="live-room min-h-0 flex-1">
+        <div className="live-player mx-auto">
+          <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black text-white">
+            <video ref={video} muted={muted} playsInline aria-label="Live view" data-playing={playing || undefined} className="size-full opacity-0 transition-opacity duration-(--calm) data-playing:opacity-100" />
+            <AnimatePresence initial={false}>
+              {!playing && (
+                <motion.p role="status" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: FADE_IN }} exit={{ opacity: 0, transition: FADE_OUT }} className="absolute inset-0 flex items-center justify-center text-sm text-white/70">
+                  <span className="appear-late">Connecting to the camera…</span>
+                </motion.p>
               )}
-            </CrossFade>
+            </AnimatePresence>
           </div>
-          <LiveActions muted={muted} disabled={!playing} onMutedChange={setMuted} onFillScreen={() => fillScreen(video.current)} />
+          <div className="flex min-h-15 items-center gap-1 px-1 py-2 lg:py-4">
+            <div className="min-w-0 flex-1">
+              <CrossFade phase={playing ? state.camera : 'none'}>
+                {playing && (
+                  <>
+                    <p className="truncate text-lg font-semibold">{state.camera}</p>
+                    <p className="flex items-center gap-1.5 text-sm text-muted"><span aria-hidden className="size-2 rounded-full bg-tally" />Live</p>
+                  </>
+                )}
+              </CrossFade>
+            </div>
+            <LiveActions muted={muted} disabled={!playing} onMutedChange={setMuted} onFillScreen={() => fillScreen(video.current)} />
+          </div>
         </div>
       </div>
     </SectionPage>

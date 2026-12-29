@@ -4,6 +4,9 @@
 /* Room for the player and the timeline side by side, which includes a phone held sideways. */
 @custom-variant wide (@media (min-width: 64rem) or ((orientation: landscape) and (min-width: 40rem)));
 
+/* A phone held sideways, where only the words of a notice fit. */
+@custom-variant short (@media (max-height: 30rem));
+
 /* How the switch shared with WhatsApp Curtain names its two states. */
 @custom-variant data-checked (&:where([data-state="checked"]));
 @custom-variant data-unchecked (&:where([data-state="unchecked"]));
@@ -89,6 +92,15 @@
       --around: calc(4.5rem + 5.25rem);
     }
   }
+}
+
+/* The live view is as wide as leaves room for the name and buttons below it, however high the page is. */
+.live-room {
+  container-type: size;
+}
+
+.live-player {
+  max-width: calc((100cqh - 5.25rem) * 16 / 9);
 }
 
 .clip-row {
