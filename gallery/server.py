@@ -22,14 +22,57 @@ from tools import logger
 DEFAULT_PAGE = 40
 MAX_PAGE = 200
 PREFETCHED_BLOCKS = 3
-IMMUTABLE = "private, max-age=31536000, immutable"
+# Not longer, so that a deleted clip doesn't stay on the devices that played it.
+IMMUTABLE = "private, max-age=604800, immutable"
 REVALIDATE = "no-cache"
 TELEGRAM_ANSWER_SECONDS = 5
+MAX_CURSOR = 2 ** 63 - 1
+SECURITY_HEADERS = {
+    "Content-Security-Policy": "; ".join((
+        "default-src 'self'",
+        "style-src 'self' 'unsafe-inline'",
+        # The profile picture is on the identity provider's server.
+        "img-src 'self' https: data: blob:",
+        "media-src 'self' blob:",
+        "font-src 'self' data:",
+        # Asked to tell a missing internet connection from a missing tailnet.
+        "connect-src 'self' https://controlplane.tailscale.com",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "form-action 'none'",
+        "frame-ancestors 'none'",
+    )),
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+}
 SETTING_NAMES = {"keepDays": "keep_days", "quality": "quality", "cacheGb": "cache_gb"}
 
 LIBRARY = web.AppKey("library", Library)
 BACKGROUND = web.AppKey("background", set)
 LIVE = web.AppKey("live", LiveView)
+
+
+def _may_come_from_its_site(request: web.Request) -> bool:
+    """The identity comes from the network, not from a cookie, so another site open in the owner's browser
+    could otherwise use the app in the owner's name. Such a site may only link to it."""
+    site = request.headers.get("Sec-Fetch-Site", "same-origin")
+    if site == "same-origin":
+        return True
+    if request.method not in ("GET", "HEAD"):
+        return False
+    # "none": the owner opened the address themselves.
+    if site == "none":
+        return True
+    # A link that goes through the app's service worker loses its "document" on the way.
+    is_link = (request.headers.get("Sec-Fetch-Mode") == "navigate"
+               and request.headers.get("Sec-Fetch-Dest") in ("document", "empty"))
+    return is_link and not request.path.startswith("/api/")
+
+
+async def _add_security_headers(_request: web.Request, response: web.StreamResponse) -> None:
+    response.headers.update(SECURITY_HEADERS)
 
 
 def _identity_check(allowed_logins: frozenset[str]):
@@ -39,9 +82,7 @@ def _identity_check(allowed_logins: frozenset[str]):
         if login.lower() not in allowed_logins:
             logger.warning(f"Rejected a request without an allowed Tailscale identity: {login or 'none'}")
             raise web.HTTPForbidden(text="This app is only available to its owner, through Tailscale.")
-        # The identity comes from the network, not from a cookie, so another site open in the
-        # owner's browser could otherwise change things here in the owner's name.
-        if request.method not in ("GET", "HEAD") and request.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
+        if not _may_come_from_its_site(request):
             raise web.HTTPForbidden(text="This request came from another site.")
         return await handler(request)
     return check
@@ -65,6 +106,8 @@ def _cursor(value: Optional[str]) -> Optional[tuple[int, int]]:
     try:
         started_at, message_id = map(int, value.split(":"))
     except ValueError:
+        raise web.HTTPBadRequest(text="malformed cursor")
+    if max(abs(started_at), abs(message_id)) > MAX_CURSOR:
         raise web.HTTPBadRequest(text="malformed cursor")
     return started_at, message_id
 
@@ -328,6 +371,7 @@ def _run_in_background(app: web.Application, work) -> None:
 
 def create_app(library: Library, allowed_logins: list[str], web_dir: str, live: Optional[LiveView] = None) -> web.Application:
     app = web.Application(middlewares=[_identity_check(frozenset(login.lower() for login in allowed_logins))])
+    app.on_response_prepare.append(_add_security_headers)
     app[LIBRARY] = library
     app[BACKGROUND] = set()
     if live:
