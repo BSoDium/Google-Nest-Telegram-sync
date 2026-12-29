@@ -26,8 +26,8 @@ export interface Day {
   minutes: number[]
 }
 
-/** The first and last minute, and whether the camera was on. */
-export type WatchSpell = [first: number, last: number, on: boolean]
+/** Its first and last minute of the day, and what the camera was. */
+export type WatchSpell = [first: number, last: number, state: 'on' | 'off' | 'offline']
 
 export interface CameraWatch {
   name: string

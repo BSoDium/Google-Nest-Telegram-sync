@@ -156,7 +156,7 @@ async def overview(request: web.Request) -> web.Response:
     ]
     return web.json_response(
         {"timezone": library.timezone, "archiveConnected": library.archive_connected, "days": days,
-         "cameras": library.watch.by_day(timezone, library.store.start_times_by_camera()), "lastDeletedAt": library.store.last_deleted_at()},
+         "cameras": library.watch.by_day(timezone), "lastDeletedAt": library.store.last_deleted_at()},
         headers={"Cache-Control": REVALIDATE})
 
 

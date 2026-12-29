@@ -1,5 +1,8 @@
 import datetime
+from typing import Optional
+
 import requests
+from camera_state import read_camera_state
 from nest_api import NestDoorbellDevice
 
 from tools import logger
@@ -67,6 +70,21 @@ class GoogleConnection(object):
             username=username,
             password=password,
         )
+        # Apart from the one above, which keeps a single access token, and would need a new one at each turn.
+        self._state_auth = glocaltokens.client.GLocalAuthenticationTokens(
+            master_token=master_token,
+            username=username,
+            password=password,
+            android_id=self._google_auth.get_android_id(),
+        )
+
+    def get_camera_state(self, home_id: str) -> Optional[str]:
+        try:
+            return read_camera_state(self._state_auth.get_access_token(), home_id)
+        except requests.HTTPError as error:
+            if error.response.status_code == 401:
+                self._state_auth.invalidate_access_token()
+            raise
 
     def make_nest_get_request(self, device_id: str, url: str, params={}):
         url = url.format(device_id=device_id)
@@ -90,7 +108,7 @@ class GoogleConnection(object):
         # One of them would be your Nest Camera, let's find it
         return [
             NestDoorbellDevice(
-                self, device.device_info.agent_info.unique_id, device.device_name
+                self, device.device_info.agent_info.unique_id, device.device_name, device.device_info.device_id
             )
             for device in homegraph_response.home.devices
             if "action.devices.traits.CameraStream" in device.traits

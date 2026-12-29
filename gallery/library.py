@@ -147,8 +147,8 @@ class Library:
     def was_deleted(self, camera: str, start_time: datetime.datetime) -> bool:
         return self.store.was_deleted(camera, int(start_time.timestamp() * 1000))
 
-    def note_camera(self, camera: str, is_on: bool) -> None:
-        self.watch.note(camera, is_on, _now_ms())
+    def note_camera(self, camera: str, state: str) -> None:
+        self.watch.note(camera, state, _now_ms())
 
     def expired(self, keep_days: Optional[int]) -> list[int]:
         """The clips that are older than `keep_days`, oldest first. A bookmark keeps a clip."""

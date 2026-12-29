@@ -29,5 +29,4 @@ Keep what is already set up, and say yes to live view. It asks for the IDs above
 
 - With several cameras, the first one that supports live view in a browser is shown.
 - Clips can't switch the camera on or off, and Google doesn't say whether it is off or offline.
-- The timeline shows when each camera was on. Google only tells by refusing a live view, so every 10 minutes Clips asks for one and closes it at once, without receiving video. The camera's light may blink.
 - To remove the access, use [Google's connections page](https://myaccount.google.com/connections).

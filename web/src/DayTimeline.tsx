@@ -5,7 +5,7 @@ import { nearestMinute, usualCount } from './dayStats.ts'
 import { clipCount } from './format.ts'
 import { FADE_OUT, POP } from './motion.ts'
 import { dayLabel, durationLabel, hourLabel, minuteLabel, type Clock } from './time.ts'
-import { offAround, watchLabel } from './watch.ts'
+import { blindAround, watchLabel, type Blind } from './watch.ts'
 import { WatchLanes } from './WatchLanes.tsx'
 
 export const MINUTES_PER_DAY = 24 * 60
@@ -20,8 +20,8 @@ const HOURS = [0, 3, 6, 9, 12, 15, 18, 21]
 const LONGEST_CLIP_MS = 60_000
 const SHORTEST_MARK = 0.3
 const CARD_REM = 11
-const OFF_NOTE_REM = 17
-/** While the camera was off, only a clip this close is meant. */
+const BLIND_NOTE_REM = 17
+/** While no camera was on, only a clip this close is meant. */
 const NEAR_MINUTES = 25
 
 const markHeight = (clip: Clip | undefined) =>
@@ -47,7 +47,7 @@ interface Props {
 /** A day from midnight to midnight. Pointing at it shows the closest clip, and a click plays it. The pictures below it do the same for a keyboard. */
 export function DayTimeline({ date, days, clips, bookmarked, cameras, clock, activeMinute, live, explained, onPick }: Props) {
   const [pointed, setPointed] = useState<number>()
-  const [pointedOff, setPointedOff] = useState<[number, number]>()
+  const [pointedBlind, setPointedBlind] = useState<Blind>()
   const today = clock.dayOf(Date.now())
   const minutes = days.find((day) => day.date === date)?.minutes ?? []
   const byMinute = useMemo(() => {
@@ -65,16 +65,16 @@ export function DayTimeline({ date, days, clips, bookmarked, cameras, clock, act
 
   const watched = watchLabel(cameras, date, until)
 
-  const clipAt = (minute: number) => nearestMinute(minutes, minute, offAround(cameras, date, minute) ? NEAR_MINUTES : undefined)
+  const clipAt = (minute: number) => nearestMinute(minutes, minute, blindAround(cameras, date, minute) ? NEAR_MINUTES : undefined)
   const point = (event: PointerEvent) => {
     const minute = minuteAt(event.clientX, event.currentTarget)
     const near = clipAt(minute)
     setPointed(near)
-    setPointedOff(near === undefined ? offAround(cameras, date, minute) : undefined)
+    setPointedBlind(near === undefined ? blindAround(cameras, date, minute) : undefined)
   }
   const leave = () => {
     setPointed(undefined)
-    setPointedOff(undefined)
+    setPointedBlind(undefined)
   }
 
   return (
@@ -142,14 +142,14 @@ export function DayTimeline({ date, days, clips, bookmarked, cameras, clock, act
             </span>
           </div>
         )}
-        {pointedOff && (
+        {pointedBlind && (
           <p
             data-glass-skip=""
             aria-hidden
             className="pointer-events-none absolute top-full z-20 mt-2 -translate-x-1/2 rounded-xl border border-line bg-background px-2.5 py-1.5 text-sm whitespace-nowrap tabular-nums shadow-xl"
-            style={{ left: `clamp(${OFF_NOTE_REM / 2}rem, ${share((pointedOff[0] + pointedOff[1]) / 2)}, calc(100% - ${OFF_NOTE_REM / 2}rem))` }}
+            style={{ left: `clamp(${BLIND_NOTE_REM / 2}rem, ${share((pointedBlind.first + pointedBlind.last) / 2)}, calc(100% - ${BLIND_NOTE_REM / 2}rem))` }}
           >
-            <span className="font-medium">Camera off</span> <span className="text-muted">{minuteLabel(pointedOff[0])} to {minuteLabel(pointedOff[1])}</span>
+            <span className="font-medium">Camera {pointedBlind.offline ? 'offline' : 'off'}</span> <span className="text-muted">{minuteLabel(pointedBlind.first)} to {minuteLabel(pointedBlind.last)}</span>
           </p>
         )}
       </div>

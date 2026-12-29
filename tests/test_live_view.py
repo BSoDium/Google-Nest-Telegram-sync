@@ -1,7 +1,7 @@
 import pytest
 from aiohttp import web
 
-from gallery.live_view import Credentials, LiveView, LiveViewFailed
+from gallery.live_view import Credentials, LiveView
 from gallery.server import IDENTITY_HEADER, create_app
 
 OWNER = {IDENTITY_HEADER: "owner@github"}
@@ -55,7 +55,7 @@ def google():
 
 
 @pytest.fixture
-async def live(aiohttp_server, google):
+async def client(aiohttp_client, aiohttp_server, library, tmp_path, google):
     app = web.Application()
     app.add_routes([
         web.post("/token", google.token),
@@ -63,13 +63,7 @@ async def live(aiohttp_server, google):
         web.post("/v1/{path:.*}", google.command),
     ])
     server = await aiohttp_server(app)
-    view = LiveView(CREDENTIALS, str(server.make_url("/token")), str(server.make_url("/v1")))
-    yield view
-    await view.close()
-
-
-@pytest.fixture
-async def client(aiohttp_client, library, tmp_path, live):
+    live = LiveView(CREDENTIALS, str(server.make_url("/token")), str(server.make_url("/v1")))
     return await aiohttp_client(create_app(library, ["owner@github"], str(tmp_path), live), headers=OWNER)
 
 
@@ -85,31 +79,6 @@ async def test_a_live_view_is_started_extended_and_stopped(client, google):
         ("StopWebRtcStream", {"mediaSessionId": "s1"}),
     ]
     assert google.tokens == 1
-
-
-async def test_a_check_closes_the_live_view_it_opened(live, google):
-    [camera] = await live.find_cameras()
-    assert await live.is_on(camera)
-    assert [name for name, _ in google.commands] == ["GenerateWebRtcStream", "StopWebRtcStream"]
-    google.refusal = (400, "FAILED_PRECONDITION", "The camera is not available for streaming.")
-    assert not await live.is_on(camera)
-
-
-async def test_a_failure_does_not_count_as_off(live, google):
-    [camera] = await live.find_cameras()
-    google.refusal = (500, "INTERNAL", "Try again.")
-    with pytest.raises(LiveViewFailed):
-        await live.is_on(camera)
-
-
-async def test_a_camera_that_is_being_watched_is_not_checked(client, live, google):
-    await client.post("/api/live", json={"offer": "offer"})
-    [camera] = await live.find_cameras()
-    assert await live.is_on(camera)
-    assert len(google.commands) == 1
-    await client.post("/api/live/stop", json={"session": "s1"})
-    google.refusal = (400, "FAILED_PRECONDITION", "The camera is not available for streaming.")
-    assert not await live.is_on(camera)
 
 
 @pytest.mark.parametrize("refusal, status, reason", [
