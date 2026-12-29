@@ -80,7 +80,7 @@ export function SettingsPage({ server, playNext, onPlayNextChange, onBack, onCli
       return await action()
     } catch (error) {
       console.warn('Could not save', error)
-      toast.error("That wasn't saved", { id: 'not-saved', description: 'Check that Tailscale is on, then try again.' })
+      toast.error("That wasn't saved", { id: 'not-saved', description: 'Try again in a moment.' })
       throw error
     } finally {
       setSaving(false)
@@ -114,7 +114,7 @@ export function SettingsPage({ server, playNext, onPlayNextChange, onBack, onCli
         <div className="flex flex-col">
           <Reveal show={server.failed} marginBottom="1.5rem">
             <div role="alert" className="flex items-center justify-between gap-4 rounded-2xl bg-surface px-4 py-3 text-sm">
-              <p>The server can't be reached, so its settings can't be changed right now.</p>
+              <p>The server's settings couldn't be loaded, so they can't be changed right now.</p>
               <button type="button" onClick={server.load} className={PILL_BUTTON}>Try again</button>
             </div>
           </Reveal>

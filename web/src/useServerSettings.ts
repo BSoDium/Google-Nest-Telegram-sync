@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { onServerBack } from '@/lib/serverReachability'
 import { whenIdle } from '@/lib/whenIdle'
 import { fetchSettings, type Settings } from './api.ts'
 
@@ -59,6 +60,7 @@ export function useServerSettings(open: boolean): ServerSettings {
   }, [replace])
 
   useEffect(() => whenIdle(load), [load])
+  useEffect(() => onServerBack(load), [load])
   useEffect(() => {
     if (open) load()
   }, [open, load])
