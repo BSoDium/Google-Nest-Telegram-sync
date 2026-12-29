@@ -115,7 +115,8 @@ export function useLiveView(video: RefObject<HTMLVideoElement | null>) {
   }, [])
 
   const start = useCallback(() => {
-    if (!video.current) return
+    // Once the app is back on screen, it starts by itself.
+    if (!video.current || document.visibilityState !== 'visible') return
     stop()
     setState((last) => ({ phase: 'connecting', problem: last.phase === 'playing' ? undefined : last.problem }))
     connection.current = connect(
