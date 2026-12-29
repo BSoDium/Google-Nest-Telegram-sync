@@ -30,6 +30,7 @@ interface Props {
   /** Moments in the clip, in milliseconds. */
   bookmarks: number[]
   onBookmark: (position: number, on: boolean) => void
+  onShowBookmarks: () => void
   onDelete: () => void
   /** Something else has the attention: a page over the player, or a question. */
   covered: boolean
@@ -41,7 +42,7 @@ interface Props {
   facts?: ReactNode
 }
 
-export function Player({ clip, clock, autoPlay, moment, bookmarks, onBookmark, onDelete, covered, archiveConnected, onNewer, onOlder, onEnded, facts }: Props) {
+export function Player({ clip, clock, autoPlay, moment, bookmarks, onBookmark, onShowBookmarks, onDelete, covered, archiveConnected, onNewer, onOlder, onEnded, facts }: Props) {
   const video = useRef<HTMLVideoElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const [failedUrl, setFailedUrl] = useState<string>()
@@ -151,7 +152,7 @@ export function Player({ clip, clock, autoPlay, moment, bookmarks, onBookmark, o
           </CrossFade>
         </div>
         {facts}
-        <ClipActions downloadUrl={url} fileName={`${clock.dayOf(clip.startedAt)} ${clock.timeWithSeconds(clip.startedAt).replaceAll(':', '.')}.mp4`} marked={mark !== undefined} onMark={toggleMark} onDelete={archiveConnected ? onDelete : undefined} onOlder={onOlder} onNewer={onNewer} />
+        <ClipActions downloadUrl={url} fileName={`${clock.dayOf(clip.startedAt)} ${clock.timeWithSeconds(clip.startedAt).replaceAll(':', '.')}.mp4`} marked={mark !== undefined} onMark={toggleMark} onShowBookmarks={onShowBookmarks} onDelete={archiveConnected ? onDelete : undefined} onOlder={onOlder} onNewer={onNewer} />
       </div>
     </div>
   )

@@ -23,14 +23,15 @@ interface PanelProps extends Props {
   clock: Clock
   bookmarks: BookmarkedClip[]
   onPlayMoment: PlayMoment
+  showsBookmarks: boolean
+  onShowBookmarks: (show: boolean) => void
 }
 
 /** Ways to an older clip: by its day, or by a moment that was marked in it. */
-export function DaysChart({ clock, bookmarks, onPlayMoment, ...chart }: PanelProps) {
-  const [showsBookmarks, setShowsBookmarks] = useState(false)
+export function DaysChart({ clock, bookmarks, onPlayMoment, showsBookmarks, onShowBookmarks, ...chart }: PanelProps) {
   const moments = bookmarks.reduce((count, clip) => count + clip.bookmarks.length, 0)
   const tab = (label: ReactNode, bookmarksTab: boolean) => (
-    <button type="button" aria-pressed={showsBookmarks === bookmarksTab} onClick={() => setShowsBookmarks(bookmarksTab)} className="font-semibold text-muted transition-colors duration-(--quick) hover:text-foreground aria-pressed:text-foreground">
+    <button type="button" aria-pressed={showsBookmarks === bookmarksTab} onClick={() => onShowBookmarks(bookmarksTab)} className="font-semibold text-muted transition-colors duration-(--quick) hover:text-foreground aria-pressed:text-foreground">
       {label}
     </button>
   )

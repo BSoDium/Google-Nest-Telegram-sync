@@ -15,11 +15,13 @@ interface Props {
   selected: Clip
   bookmarks: BookmarkedClip[]
   onPlayMoment: PlayMoment
+  showsBookmarks: boolean
+  onShowBookmarks: (show: boolean) => void
   onPick: (day: string, minute?: number) => void
 }
 
 /** The clips on a large screen: the day and its clips take most of it, and the chosen clip plays beside them at a modest size. */
-export function DesktopClips({ bar, player, list, overview, clock, selected, bookmarks, onPlayMoment, onPick }: Props) {
+export function DesktopClips({ bar, player, list, overview, clock, selected, bookmarks, onPlayMoment, showsBookmarks, onShowBookmarks, onPick }: Props) {
   const today = clock.dayOf(Date.now())
   const days = useMemo(() => withEmptyDays(overview.days, today), [overview, today])
   return (
@@ -29,7 +31,7 @@ export function DesktopClips({ bar, player, list, overview, clock, selected, boo
         {list}
         <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto [scrollbar-width:none]">
           {player}
-          <DaysChart days={days} today={today} selectedDay={clock.dayOf(selected.startedAt)} clock={clock} bookmarks={bookmarks} onPlayMoment={onPlayMoment} onPick={onPick} />
+          <DaysChart days={days} today={today} selectedDay={clock.dayOf(selected.startedAt)} clock={clock} bookmarks={bookmarks} onPlayMoment={onPlayMoment} showsBookmarks={showsBookmarks} onShowBookmarks={onShowBookmarks} onPick={onPick} />
         </div>
       </div>
     </>

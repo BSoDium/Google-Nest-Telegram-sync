@@ -66,6 +66,8 @@ export function App() {
   const [moment, setMoment] = useState<{ position: number }>()
   // It took the place of a deleted one, and nobody asked to see it.
   const [waits, setWaits] = useState<number>()
+  /** On a large screen, where they take the place of the chart of all days. */
+  const [showsBookmarks, setShowsBookmarks] = useState(false)
   const [deleting, setDeleting] = useState<Clip>()
   const scroller = useRef<HTMLDivElement>(null)
   const tabs = useRef<HTMLDivElement>(null)
@@ -197,7 +199,13 @@ export function App() {
     void playFrom(clock.dayOf(clip.startedAt), ({ id }) => id === clip.id, ({ startedAt }) => startedAt < clip.startedAt, position)
   })
 
+  // A phone has them at the top of its page of days.
+  const findBookmarks = () => (isDesktop ? setShowsBookmarks(true) : go('days'))
+
   const bookmark = (clip: Clip, position: number, on: boolean) => {
+    if (on && clock && !(isDesktop && showsBookmarks)) {
+      toast(`Bookmarked ${clock.timeWithSeconds(clip.startedAt + position)}`, { id: 'bookmark', action: { label: 'Show all', onAction: findBookmarks } })
+    }
     bookmarks.change(clip, position, on).catch((error: unknown) => {
       console.warn('Could not change the bookmark', error)
       toast(on ? 'The bookmark was not saved' : 'The bookmark was not removed', { id: 'bookmark' })
@@ -303,6 +311,7 @@ export function App() {
       moment={moment}
       bookmarks={bookmarks.of(shown.id)}
       onBookmark={(position, on) => bookmark(shown, position, on)}
+      onShowBookmarks={findBookmarks}
       onDelete={() => setDeleting(shown)}
       covered={covered || deleting !== undefined}
       archiveConnected={overview.archiveConnected}
@@ -335,6 +344,8 @@ export function App() {
             selected={shown}
             bookmarks={bookmarks.clips}
             onPlayMoment={playMoment}
+            showsBookmarks={showsBookmarks}
+            onShowBookmarks={setShowsBookmarks}
             onPick={pickClip}
           />
         </main>
