@@ -30,6 +30,9 @@ export function dayLabel(date: string, today: string): string {
   }).format(day)
 }
 
+/** `month` as in the first part of a date: 2026-12. */
+export const monthLabel = (month: string) => new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(Date.parse(month))
+
 export function durationLabel(ms: number): string {
   const seconds = Math.max(1, Math.round(ms / 1000))
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`

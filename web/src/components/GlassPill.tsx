@@ -13,8 +13,8 @@ const GLASS = {
   panel: PANEL_GLASS,
 };
 
-// Glass on the page looks past the layers that slide over it, so a pill on such a layer would show the page hidden beneath. This keeps it to its own layer. A pill can carry the mark itself, to stay out of the glass it floats over.
-const COVERING_LAYER = '[data-glass-skip]:not([data-glass-host])';
+// Pages lie over each other. A pill pictures only the one it is on, which is quicker and never shows the page hidden beneath.
+const OWN_LAYER = '[data-glass-layer]';
 
 const NO_WEBGL_PANEL = 'bg-white/90 dark:bg-neutral-900/90';
 // Close to the drawn glass, or a control would change colour in the frames before it is ready.
@@ -33,7 +33,7 @@ export function GlassPill({ className, children, placement = 'resting', ...props
   return (
     <div data-glass-host="" className={cn('relative inline-flex items-center rounded-full', solid ? SOLID_LOOK : [NO_WEBGL_LOOK, placement === 'panel' && NO_WEBGL_PANEL, placement === 'control' && NO_WEBGL_CONTROL], className)} {...props}>
       {/* Glass that swells outgrows what is nested in it, and floods with light on a press, which hides white text in dark mode. */}
-      <GlassLayer {...GLASS[placement]} backdrop={COVERING_LAYER} swell={false} disabled={solid} />
+      <GlassLayer {...GLASS[placement]} backdrop={OWN_LAYER} swell={false} disabled={solid} />
       {children}
     </div>
   );

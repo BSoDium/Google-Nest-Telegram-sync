@@ -16,6 +16,7 @@
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-tally: var(--tally);
+  --color-tally-strong: var(--tally-strong);
   /* Names used by the components shared with WhatsApp Curtain. */
   --color-group: var(--surface);
   --color-muted-foreground: var(--muted);
@@ -34,6 +35,9 @@
   --line: oklch(0.9 0 0);
   /* The red light on a camera that is recording. */
   --tally: oklch(0.63 0.22 31);
+  /* The same red, dark enough for white text and for small text on white. */
+  --tally-strong: oklch(0.55 0.2 31);
+  --tab-bar-accent: var(--tally-strong);
   --destructive: oklch(0.55 0.23 27);
   /* The same feel as motion.ts, for what only needs CSS. */
   --quick: 160ms;
@@ -51,6 +55,7 @@
     --muted: oklch(0.708 0 0);
     --line: oklch(1 0 0 / 12%);
     --tally: oklch(0.7 0.2 33);
+    --tab-bar-accent: oklch(0.76 0.16 35);
     --destructive: oklch(0.6 0.22 27);
     color-scheme: dark;
   }
@@ -146,19 +151,45 @@
   }
 }
 
+/* Rows whose values are still unknown keep the room they will take, and fade in once there. */
+.settings-values > section > div > * {
+  transition: opacity var(--calm) var(--soft);
+}
+
+.settings-values[aria-busy='true'] > section > div > * {
+  opacity: 0;
+}
+
 /* Set by theme.ts for a moment, so that everything changes between light and dark at once. */
 .theme-transition-off * {
   transition: none !important;
 }
 
-/* Fades the clips out under the floating buttons. Eased, so that it has no visible edge. */
-.bar-fade {
-  background: linear-gradient(to top, color-mix(in oklab, var(--background) 92%, transparent), color-mix(in oklab, var(--background) 74%, transparent) 38%, color-mix(in oklab, var(--background) 32%, transparent) 70%, transparent);
+/* A phone's tab bar: in the middle, or under the list beside the player when the phone is held sideways. */
+.tabs {
+  inset-inline: max(0.75rem, env(safe-area-inset-left)) max(0.75rem, env(safe-area-inset-right));
+  @variant wide {
+    inset-inline-start: auto;
+    width: calc(min(28rem, 40%) - 1.5rem);
+  }
 }
 
-/* Sets the profile picture apart from a bright or busy clip behind it. */
-.picture-glow {
-  background: radial-gradient(closest-side, color-mix(in oklab, var(--background) 88%, transparent) 38%, color-mix(in oklab, var(--background) 62%, transparent) 55%, color-mix(in oklab, var(--background) 24%, transparent) 77%, transparent);
+/* The page's title, once the large one has scrolled away. What scrolls beneath blurs out towards the top. */
+.title-bar {
+  opacity: 0;
+  transition: opacity var(--calm) var(--soft);
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 -1.5rem;
+    z-index: -1;
+    background: linear-gradient(to bottom, var(--background) 45%, transparent);
+    mask-image: linear-gradient(to bottom, black 60%, transparent);
+    backdrop-filter: blur(12px);
+  }
+  &[data-shown] {
+    opacity: 1;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

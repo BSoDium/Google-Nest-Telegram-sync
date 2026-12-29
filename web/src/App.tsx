@@ -1,26 +1,35 @@
-import { Settings2 } from 'lucide-react'
+import { CalendarDays, Settings2 } from 'lucide-react'
 import { animate, motion } from 'motion/react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CrossFade } from '@/components/CrossFade'
 import { GlassPill } from '@/components/GlassPill'
-import { redrawGlass } from '@/lib/redrawGlass'
+import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
+import { OVERLAY_TINT, SOLID_PANEL_GLASS } from '@/lib/glassLook'
+import { followScrolling, pageChanged } from '@/lib/redrawGlass'
+import { useSolidGlass } from '@/lib/solidGlass'
 import { useMediaQuery } from '@/lib/useMediaQuery'
+import { useStableCallback } from '@/lib/useStableCallback'
 import type { Clip } from './api.ts'
 import { ClipList } from './ClipList.tsx'
-import { CoverPage, PageBehind } from './CoverPage.tsx'
-import { DayPicker } from './DayPicker.tsx'
+import { CoverPage } from './CoverPage.tsx'
+import { DaysPage } from './DaysPage.tsx'
 import { FADE_IN, FADE_OUT } from './motion.ts'
 import { Player } from './Player.tsx'
 import { usePlayNext } from './preferences.ts'
 import { ProfileMenu, useMe } from './ProfileMenu.tsx'
 import { SettingsPage } from './SettingsPage.tsx'
+import { TabBar } from './TabBar.tsx'
 import { createClock } from './time.ts'
-import { useSettingsPage } from './useSettingsPage.ts'
+import { useSection, type Section } from './useSection.ts'
+import { useServerSettings } from './useServerSettings.ts'
 import { useTimeline } from './useTimeline.ts'
 
 const DESKTOP_QUERY = '(min-width: 64rem)'
 /** How much of the list stays visible while another day loads. */
 const LEAVING_VEIL = 0.65
+/** Scrolled further than this, a new clip arrives out of sight. */
+const NEAR_TOP_PX = 80
+const CORNER_BUTTON = 'press relative flex size-12 items-center justify-center rounded-full'
 
 /** Follows the playing clip. Not smoothly from far away, where everything in between would rush past. */
 function bringIntoView(row: Element, list: Element) {
@@ -34,17 +43,24 @@ function bringIntoView(row: Element, list: Element) {
 export function App() {
   const { timeline, overview, failed, refresh, loadOlder, loadNewer, goToDay } = useTimeline()
   const me = useMe()
-  const settings = useSettingsPage()
+  const { section, shown: alreadyShown, go } = useSection()
+  const covered = section !== 'clips'
+  // Hidden glass would still melt into glass that lies over it, so the clips are moved out of sight once they are covered. That keeps their scroll position, which removing them would not.
+  const [hidden, setHidden] = useState(covered)
+  if (hidden && !covered) setHidden(false)
+  const server = useServerSettings(section === 'settings')
+  const solid = useSolidGlass()
   const [playNext, setPlayNext] = usePlayNext()
   const isDesktop = useMediaQuery(DESKTOP_QUERY)
   const [chosen, setChosen] = useState<Clip>()
   const scroller = useRef<HTMLDivElement>(null)
-  const floating = useRef<HTMLDivElement>(null)
+  const tabs = useRef<HTMLDivElement>(null)
   // Fades the list by covering it: the glass above keeps a picture of the list, which would be a faded one.
   const veil = useRef<HTMLDivElement>(null)
   const jumps = useRef(0)
-  const settingsOpener = useRef<HTMLButtonElement>(null)
-  const wasCovered = useRef(settings.open)
+  const openers = useRef<Partial<Record<Section, HTMLButtonElement | null>>>({})
+  const lastSection = useRef(section)
+  const [unseen, setUnseen] = useState<ReadonlySet<number>>(new Set())
   const timezone = overview?.timezone
   const clock = useMemo(() => (timezone ? createClock(timezone) : undefined), [timezone])
 
@@ -53,7 +69,10 @@ export function App() {
   // The list has the longer version of a clip that grew, but swapping it in would interrupt playback.
   const shown = chosen ?? clips[0]
 
-  const play = useCallback((clip: Clip) => setChosen(clip), [])
+  const play = useCallback((clip: Clip) => {
+    setChosen(clip)
+    setUnseen((ids) => (ids.has(clip.id) ? new Set([...ids].filter((id) => id !== clip.id)) : ids))
+  }, [])
 
   // After rendering, since the chosen clip may be on a page that was only just added.
   useLayoutEffect(() => {
@@ -63,9 +82,38 @@ export function App() {
 
   // The page could not hold the focus while it was covered.
   useEffect(() => {
-    if (wasCovered.current && !settings.open) settingsOpener.current?.focus({ preventScroll: true })
-    wasCovered.current = settings.open
-  }, [settings.open])
+    if (section === 'clips' && lastSection.current !== 'clips') openers.current[lastSection.current]?.focus({ preventScroll: true })
+    lastSection.current = section
+  }, [section])
+
+  // Before the page is shown, so that the tab bar never holds a picture of the one that was there.
+  const pageUnderTabs = useCallback(() => pageChanged(tabs.current), [])
+  useLayoutEffect(pageUnderTabs, [section, timeline, pageUnderTabs])
+
+  useEffect(followScrolling, [])
+
+  // In the list a new clip makes room for itself. Where that can't be seen, it is announced.
+  const announce = useStableCallback((arrived: ReadonlySet<number>) => {
+    const newest = clips.find((clip) => arrived.has(clip.id))
+    if (!newest || !clock || (!covered && (scroller.current?.scrollTop ?? 0) < NEAR_TOP_PX)) return
+    toast(arrived.size === 1 ? 'New clip' : `${arrived.size} new clips`, {
+      id: 'new-clips',
+      description: `${clock.time(newest.startedAt)}, ${newest.camera}`,
+      action: {
+        label: 'Watch',
+        onAction: () => {
+          go('clips')
+          play(newest)
+        },
+      },
+    })
+  })
+  const arrived = timeline?.arrived
+  useEffect(() => {
+    if (!arrived?.size) return
+    setUnseen((ids) => new Set([...ids, ...arrived]))
+    announce(arrived)
+  }, [arrived, announce])
 
   const older = position >= 0 ? clips[position + 1] : undefined
   const newer = position > 0 ? clips[position - 1] : undefined
@@ -86,15 +134,16 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey || settings.open || document.querySelector('dialog[open]')) return
+      if (event.ctrlKey || event.metaKey || event.altKey || covered || document.querySelector('dialog[open]')) return
       if (event.key === 'j' && older) play(older)
       if (event.key === 'k') void playNewer()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [older, play, playNewer, settings.open])
+  }, [older, play, playNewer, covered])
 
   const pickDay = async (day: string) => {
+    go('clips')
     const jump = ++jumps.current
     if (veil.current) animate(veil.current, { opacity: LEAVING_VEIL }, FADE_OUT)
     const loaded = await goToDay(day, day === overview?.days[0]?.date)
@@ -106,63 +155,85 @@ export function App() {
   }
 
   const profile = me && <ProfileMenu me={me} floating={!isDesktop} />
-  const settingsButton = (
-    <GlassPill placement={isDesktop ? 'resting' : 'floating'}>
-      <button ref={settingsOpener} type="button" data-glass-skip="" aria-label="Settings" title="Settings" onClick={settings.show} className="press relative flex size-12 items-center justify-center rounded-full">
-        <Settings2 aria-hidden className="size-5" />
+  const cornerButton = (target: Exclude<Section, 'clips'>, label: string, icon: ReactNode) => (
+    <GlassPill>
+      <button ref={(button) => void (openers.current[target] = button)} type="button" data-glass-skip="" aria-label={label} title={label} onClick={() => go(target)} className={CORNER_BUTTON}>
+        {icon}
       </button>
     </GlassPill>
   )
-  const behind = { covered: settings.open, shown: settings.shown, isDesktop }
-  const settingsPage = (
-    <CoverPage open={settings.open} shown={settings.shown} isDesktop={isDesktop}>
-      <SettingsPage playNext={playNext} onPlayNextChange={setPlayNext} onClose={settings.close} onClipsDeleted={() => void refresh()} />
-    </CoverPage>
+  const desktopBar = isDesktop && (
+    // Above the player, which the menu grows over.
+    <div className="relative z-10 flex h-18 shrink-0 items-end justify-between gap-4">
+      <div className={profile && 'appear min-w-0'}>{profile}</div>
+      <div className="flex gap-2">
+        {cornerButton('days', 'Go to day', <CalendarDays aria-hidden className="size-5" />)}
+        {cornerButton('settings', 'Settings', <Settings2 aria-hidden className="size-5" />)}
+      </div>
+    </div>
+  )
+  const back = isDesktop ? () => go('clips') : undefined
+  // Keyed, so that it stays the same one when the clips have loaded: the tab bar would otherwise start over.
+  const around = (
+    <Fragment key="around">
+      <CoverPage section={section} shown={alreadyShown} isDesktop={isDesktop} onCovered={() => setHidden(true)} onArrived={pageUnderTabs}>
+        {section === 'days' ? (
+          <DaysPage days={overview?.days ?? []} today={clock?.dayOf(Date.now()) ?? ''} onPick={(day) => void pickDay(day)} onBack={back} />
+        ) : (
+          <SettingsPage server={server} playNext={playNext} onPlayNextChange={setPlayNext} onBack={back} onClipsDeleted={() => void refresh()} />
+        )}
+      </CoverPage>
+      {!isDesktop && (
+        // Left out of each other's picture: the two lie side by side, and drawing one glass into another is the slowest part of it.
+        <div ref={tabs} data-glass-skip="" className="tabs pointer-events-none fixed bottom-(--floating-bottom) z-40 flex items-end justify-center gap-2 *:pointer-events-auto">
+          <TabBar section={section} onChange={go} />
+          {/* Its place is kept, or the bar would move once it is known who is signed in. */}
+          <div className="size-[62px] shrink-0">{profile && <div className="appear">{profile}</div>}</div>
+        </div>
+      )}
+      <GlassToaster side="top" align={isDesktop ? 'end' : 'center'} gather={!solid} {...(solid ? SOLID_PANEL_GLASS : { tint: OVERLAY_TINT })} />
+    </Fragment>
   )
 
   if (!timeline || !overview || !clock || !shown) {
     return (
       <>
-        <PageBehind {...behind} className="flex h-dvh flex-col items-center justify-center px-6 text-center">
-          <CrossFade phase={timeline && overview ? 'empty' : failed ? 'failed' : 'loading'} className="flex flex-col items-center gap-4">
-            {timeline && overview ? (
-              <div>
-                <h1 className="mb-1 text-lg font-semibold">No clips yet</h1>
-                <p className="text-muted">The next time a camera records something, it appears here within a few minutes.</p>
-              </div>
-            ) : failed ? (
-              <>
-                <p>The server can't be reached. Check that Tailscale is on.</p>
-                <button type="button" onClick={() => void refresh()} className="press rounded-full bg-surface px-4 py-2 text-sm font-medium">Try again</button>
-              </>
-            ) : (
-              <p className="appear-late text-muted">Loading clips…</p>
-            )}
-          </CrossFade>
-          {me && <div className="appear fixed inset-x-4 bottom-(--floating-bottom) flex justify-between">{profile}{settingsButton}</div>}
-        </PageBehind>
-        {settingsPage}
+        <main data-glass-layer="" inert={covered} data-hidden={hidden || undefined} className="flex h-dvh flex-col data-hidden:invisible data-hidden:translate-x-[200vw] px-8">
+          {desktopBar}
+          <div className="flex flex-1 flex-col items-center justify-center text-center">
+            <CrossFade phase={timeline && overview ? 'empty' : failed ? 'failed' : 'loading'} className="flex flex-col items-center gap-4">
+              {timeline && overview ? (
+                <div>
+                  <h1 className="mb-1 text-lg font-semibold">No clips yet</h1>
+                  <p className="text-muted">The next time a camera records something, it appears here within a few minutes.</p>
+                </div>
+              ) : failed ? (
+                <>
+                  <p>The clips couldn't be loaded.</p>
+                  <button type="button" onClick={() => void refresh()} className="press rounded-full bg-surface px-4 py-2 text-sm font-medium">Try again</button>
+                </>
+              ) : (
+                <p className="appear-late text-muted">Loading clips…</p>
+              )}
+            </CrossFade>
+          </div>
+        </main>
+        {around}
       </>
     )
   }
 
   return (
     <>
-      <PageBehind {...behind} className="flex h-dvh flex-col pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] wide:flex-row lg:gap-8 lg:pl-8">
+      <main data-glass-layer="" inert={covered} data-hidden={hidden || undefined} className="flex h-dvh flex-col data-hidden:invisible data-hidden:translate-x-[200vw] pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] wide:flex-row lg:gap-8 lg:pl-8">
         <h1 className="sr-only">Clips</h1>
         <div className="flex shrink-0 flex-col px-3 pt-3 wide:min-w-0 wide:flex-1 lg:px-0 lg:pt-0">
-          {isDesktop && (
-            // Above the player, which the menu grows over.
-            <div className="relative z-10 flex h-18 shrink-0 items-end justify-between gap-4">
-              <div className={profile && 'appear min-w-0'}>{profile}</div>
-              {settingsButton}
-            </div>
-          )}
+          {desktopBar}
           <Player
             clip={shown}
             clock={clock}
             autoPlay={chosen !== undefined}
-            covered={settings.open}
+            covered={covered}
             archiveConnected={overview.archiveConnected}
             onOlder={older && (() => play(older))}
             onNewer={newer || canLoadNewer ? () => void playNewer() : undefined}
@@ -170,29 +241,16 @@ export function App() {
           />
         </div>
         <div className="relative min-h-0 flex-1 border-t border-line wide:max-w-md wide:flex-none wide:basis-2/5 wide:border-t-0 wide:border-l">
-          {/* The glass over the list pictures it once more when a picture in it has faded in. */}
-          <div ref={scroller} data-scroller onTransitionEnd={(event) => event.propertyName === 'opacity' && redrawGlass(floating.current)} className="flex h-full flex-col overflow-y-auto pb-20">
-            <ClipList timeline={timeline} overview={overview} clock={clock} selected={shown} failed={failed} onSelect={play} onOlder={loadOlder} onNewer={loadNewer} />
+          {/* The tab bar pictures the list once more when a picture in it has faded in. */}
+          <div ref={scroller} data-scroller onTransitionEnd={(event) => event.propertyName === 'opacity' && pageUnderTabs()} className="flex h-full flex-col overflow-y-auto pb-[calc(var(--floating-bottom)+5rem)] lg:pb-0">
+            <ClipList timeline={timeline} overview={overview} clock={clock} selected={shown} failed={failed} unseen={unseen} onSelect={play} onOlder={loadOlder} onNewer={loadNewer} />
           </div>
           <div ref={veil} aria-hidden data-glass-skip="" className="pointer-events-none absolute inset-0 z-10 bg-background opacity-0" />
-          <div aria-hidden data-glass-skip="" className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[calc(var(--floating-bottom)+5rem)] bar-fade" />
-          <div ref={floating} className="pointer-events-none absolute inset-x-4 bottom-(--floating-bottom) z-20 grid grid-cols-[1fr_auto_1fr] items-end *:pointer-events-auto">
-            <div className="justify-self-start">
-              {!isDesktop && profile && (
-                <div className="appear relative">
-                  <div aria-hidden data-glass-skip="" className="pointer-events-none absolute -inset-9 picture-glow" />
-                  {profile}
-                </div>
-              )}
-            </div>
-            <DayPicker overview={overview} today={clock.dayOf(Date.now())} onPick={(day) => void pickDay(day)} />
-            <div className="justify-self-end">{!isDesktop && settingsButton}</div>
-          </div>
         </div>
-      </PageBehind>
+      </main>
       {/* Lifts off the clips when they are first there. */}
       <motion.div aria-hidden data-glass-skip="" initial={{ opacity: 1 }} animate={{ opacity: 0, transition: FADE_IN, transitionEnd: { display: 'none' } }} className="pointer-events-none fixed inset-0 z-20 bg-background" />
-      {settingsPage}
+      {around}
     </>
   )
 }

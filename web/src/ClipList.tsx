@@ -13,12 +13,13 @@ interface Props {
   clock: Clock
   selected: Clip | undefined
   failed: boolean
+  unseen: ReadonlySet<number>
   onSelect: (clip: Clip) => void
   onOlder: () => Promise<unknown>
   onNewer: () => Promise<unknown>
 }
 
-export function ClipList({ timeline, overview, clock, selected, failed, onSelect, onOlder, onNewer }: Props) {
+export function ClipList({ timeline, overview, clock, selected, failed, unseen, onSelect, onOlder, onNewer }: Props) {
   const { clips, hasOlder, hasNewer } = timeline
   const end = useRef<HTMLDivElement>(null)
   const today = clock.dayOf(Date.now())
@@ -64,7 +65,7 @@ export function ClipList({ timeline, overview, clock, selected, failed, onSelect
             </header>
             <ul>
               {dayClips.map((clip) => (
-                <ClipRow key={`${clip.id}-${clip.version}`} clip={clip} clock={clock} showCamera={showCamera} selected={clip.id === selected?.id} arrived={timeline.arrived?.has(clip.id) ?? false} onSelect={onSelect} />
+                <ClipRow key={`${clip.id}-${clip.version}`} clip={clip} clock={clock} showCamera={showCamera} selected={clip.id === selected?.id} arrived={timeline.arrived?.has(clip.id) ?? false} unseen={unseen.has(clip.id)} onSelect={onSelect} />
               ))}
             </ul>
           </section>

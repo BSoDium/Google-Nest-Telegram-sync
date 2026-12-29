@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { onServerBack } from '@/lib/serverReachability'
 import { fetchClips, fetchOverview, type ClipPage, type Overview } from './api.ts'
 import { addNewer, addOlder, fromPage, refreshLatest, type Timeline } from './timeline.ts'
 
@@ -75,7 +76,9 @@ export function useTimeline() {
     refreshIfVisible()
     const timer = setInterval(refreshIfVisible, REFRESH_MS)
     document.addEventListener('visibilitychange', refreshIfVisible)
+    const stopListening = onServerBack(refreshIfVisible)
     return () => {
+      stopListening()
       clearInterval(timer)
       document.removeEventListener('visibilitychange', refreshIfVisible)
     }

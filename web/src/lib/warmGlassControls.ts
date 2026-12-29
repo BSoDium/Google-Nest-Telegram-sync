@@ -16,7 +16,7 @@ async function warm(): Promise<void> {
   const spec: GlassViewSpec = { width: SIZE_PX, height: SIZE_PX, unit: 1, draw: () => lens };
   const runtime = await getGlassRuntime();
   // The driver finishes compiling a shader on its first draw, so one frame is drawn on a canvas that is never shown.
-  const view = await runtime.createView(document.createElement('canvas'), () => spec);
+  const view = await runtime.createView(document.createElement('canvas'), () => spec, () => undefined);
   setTimeout(view.dispose, DISPOSE_AFTER_MS);
 }
 

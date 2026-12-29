@@ -1,20 +1,23 @@
-import { ChevronLeft } from 'lucide-react'
-import { useIsPresent } from 'motion/react'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Trash2 } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { CrossFade } from '@/components/CrossFade'
 import { FieldNote } from '@/components/FieldNote'
 import { GlassLookRow } from '@/components/GlassLookRow'
-import { GlassPill } from '@/components/GlassPill'
 import { GlassSelect } from '@/components/GlassSelect'
 import { GlassSwitch } from '@/components/GlassSwitch'
 import { Reveal } from '@/components/Reveal'
 import { SegmentedChoice } from '@/components/SegmentedChoice'
+import { StorageSlider } from '@/components/StorageSlider'
 import { getGlassEngine } from '@/components/liquid-glass/engine'
+import { GlassActionButton } from '@/components/liquid-glass/glass-action-button'
+import { toast } from '@/components/liquid-glass/glass-toast'
 import { chooseGlassLook, testGlassSpeed, useGlassState } from '@/lib/solidGlass'
-import { changeSettings, clearCache, fetchSettings, type Quality, type SettingChanges, type Settings } from './api.ts'
-import { Modal } from './Modal.tsx'
+import { changeSettings, clearCache, type Quality, type SettingChanges, type Settings } from './api.ts'
+import { DeleteDialog, type Deletion } from './DeleteDialog.tsx'
+import { SectionPage } from './SectionPage.tsx'
 import { PILL_BUTTON, Row } from './SettingRow.tsx'
-import { clipCount, KEEP_CHOICES, keepLabel, sizeLabel } from './format.ts'
+import type { ServerSettings } from './useServerSettings.ts'
+import { KEEP_CHOICES, keepLabel, sizeLabel } from './format.ts'
 
 const CACHE_CHOICES_GB = [1, 2, 5, 10, 20]
 const FOREVER = 'forever'
@@ -26,6 +29,9 @@ const QUALITY_NOTES: Record<Quality, string> = {
   '720p': 'Loads fastest on a slow connection. About 4 MB a minute.',
 }
 
+/** Gives the page its layout on a device's first visit. The values themselves stay hidden. */
+const UNKNOWN: Settings = { keepDays: 90, quality: 'original', cacheGb: 5, telegramKeepDays: null, canExpire: true, cacheBytes: 0, diskFreeBytes: 0 }
+
 /** Adds the current value to the choices when it is not one of them, as it can also be set on the server. */
 const withCurrent = (choices: number[], current: number) => [...new Set([...choices, current])].sort((a, b) => a - b)
 
@@ -33,99 +39,87 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title}>
       <h2 className="px-4 pb-2 font-semibold">{title}</h2>
-      <div className="divide-y divide-line rounded-2xl bg-surface px-4">{children}</div>
+      <div className="divide-y divide-line rounded-3xl bg-surface px-4">{children}</div>
     </section>
   )
 }
 
-function ConfirmDeletion({ titleId, deletes, keepDays, onCancel, onConfirm }: { titleId: string; deletes: number; keepDays: number | null; onCancel: () => void; onConfirm: () => void }) {
+function ClearButton({ solid, disabled, onClear }: { solid: boolean; disabled: boolean; onClear: () => Promise<void> }) {
+  if (solid) return <button type="button" disabled={disabled} onClick={() => void onClear().catch(() => undefined)} className={PILL_BUTTON}>Clear</button>
   return (
-    <>
-      <h2 id={titleId} className="text-lg font-semibold">Delete {clipCount(deletes)}?</h2>
-      <p className="mt-2 text-sm text-foreground/70">
-        {deletes === 1 ? 'It is' : 'They are'} older than {keepLabel(keepDays)}. {deletes === 1 ? 'It' : 'They'} will be deleted from Telegram too, and can't be brought back.
-      </p>
-      <div className="mt-6 flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className={`${PILL_BUTTON} h-10`}>Keep {deletes === 1 ? 'it' : 'them'}</button>
-        <button type="button" onClick={onConfirm} className="press h-10 rounded-full bg-destructive px-4 text-sm font-semibold text-white">Delete {clipCount(deletes)}</button>
-      </div>
-    </>
+    <GlassActionButton size="sm" icon={<Trash2 />} pendingLabel="Clearing" successLabel="Cleared" errorLabel="Try again" resetAfter={1600} disabled={disabled} onAction={onClear}>
+      Clear
+    </GlassActionButton>
   )
 }
 
 interface Props {
+  server: ServerSettings
   playNext: boolean
   onPlayNextChange: (on: boolean) => void
-  onClose: () => void
+  /** Shown where there is no tab bar to leave the page with. */
+  onBack?: () => void
   onClipsDeleted: () => void
 }
 
-export function SettingsPage({ playNext, onPlayNextChange, onClose, onClipsDeleted }: Props) {
-  const [settings, setSettings] = useState<Settings>()
-  const [loadFailed, setLoadFailed] = useState(false)
+export function SettingsPage({ server, playNext, onPlayNextChange, onBack, onClipsDeleted }: Props) {
+  const known = server.settings !== undefined
+  const settings = server.settings ?? UNKNOWN
+  const waiting = !server.fresh
   const [saving, setSaving] = useState(false)
-  const [problem, setProblem] = useState<string>()
-  const [question, setQuestion] = useState<{ keepDays: number | null; deletes: number }>()
+  const [deletion, setDeletion] = useState<Deletion>()
+  // Follows the slider before the server knows.
+  const [draftGb, setDraftGb] = useState<number>()
+  const cacheGb = draftGb ?? settings.cacheGb
   const glass = useGlassState()
-  const back = useRef<HTMLButtonElement>(null)
-  const present = useIsPresent()
-  const questionTitle = useId()
 
-  const load = () => {
-    setLoadFailed(false)
-    fetchSettings().then(setSettings, (error: unknown) => {
-      console.warn('Could not load the settings', error)
-      setLoadFailed(true)
-    })
-  }
-  useEffect(load, [])
-  useEffect(() => {
-    if (present) back.current?.focus({ preventScroll: true })
-  }, [present])
-
-  async function run(action: () => Promise<void>) {
+  /** Reports a failure where it can be seen from anywhere on the page, and passes it on. */
+  async function run<T>(action: () => Promise<T>): Promise<T> {
     setSaving(true)
-    setProblem(undefined)
     try {
-      await action()
+      return await action()
     } catch (error) {
       console.warn('Could not save', error)
-      setProblem("That wasn't saved. Check that Tailscale is on, then try again.")
+      toast.error("That wasn't saved", { id: 'not-saved', description: 'Try again in a moment.' })
+      throw error
     } finally {
       setSaving(false)
     }
   }
 
-  const save = (changes: SettingChanges, confirmedDeletes?: number) =>
+  const save = (changes: SettingChanges) =>
+    void run(async () => {
+      const answer = await changeSettings(changes)
+      if ('deletes' in answer) setDeletion({ keepDays: changes.keepDays ?? null, deletes: answer.deletes })
+      else server.replace(answer)
+    }).catch(() => undefined).finally(() => setDraftGb(undefined))
+
+  const deleteClips = ({ keepDays, deletes }: Deletion) =>
     run(async () => {
-      const answer = await changeSettings(changes, confirmedDeletes)
-      if ('deletes' in answer) return setQuestion({ keepDays: changes.keepDays ?? null, deletes: answer.deletes })
-      setSettings(answer)
-      if (confirmedDeletes) onClipsDeleted()
+      const answer = await changeSettings({ keepDays }, deletes)
+      if ('deletes' in answer) {
+        // More clips have passed that age since: the new number has to be agreed to as well.
+        setDeletion({ keepDays, deletes: answer.deletes })
+        throw new Error('The number of clips changed')
+      }
+      server.replace(answer)
+      onClipsDeleted()
     })
 
-  const telegramDays = settings?.telegramKeepDays ?? null
-  const telegramIsShorter = settings !== undefined && telegramDays !== null && (settings.keepDays === null || settings.keepDays > telegramDays)
+  const telegramDays = settings.telegramKeepDays
+  const telegramIsShorter = telegramDays !== null && (settings.keepDays === null || settings.keepDays > telegramDays)
 
   return (
-    <main data-glass-skip="" className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain bg-background">
-      <div className="mx-auto max-w-2xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(3rem,env(safe-area-inset-bottom))]">
-        <header className="flex items-center gap-3 pt-1 pb-6">
-          <GlassPill>
-            <button ref={back} type="button" data-glass-skip="" aria-label="Back to clips" onClick={onClose} className="press relative flex size-12 items-center justify-center rounded-full">
-              <ChevronLeft aria-hidden className="size-6" />
-            </button>
-          </GlassPill>
-          <h1 className="text-2xl font-semibold">Settings</h1>
-        </header>
-
-        <Reveal show={problem !== undefined} marginBottom="1.5rem">
-          <p role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm">{problem}</p>
-        </Reveal>
-
+    <SectionPage title="Settings" onBack={onBack}>
         <div className="flex flex-col">
-          <CrossFade phase={settings ? 'settings' : loadFailed ? 'failed' : 'loading'}>
-            {settings ? (
+          <Reveal show={server.failed} marginBottom="1.5rem">
+            <div role="alert" className="flex items-center justify-between gap-4 rounded-2xl bg-surface px-4 py-3 text-sm">
+              <p>The server's settings couldn't be loaded, so they can't be changed right now.</p>
+              <button type="button" onClick={server.load} className={PILL_BUTTON}>Try again</button>
+            </div>
+          </Reveal>
+
+          <div aria-busy={!known} inert={!known} className="settings-values">
               <Group title="Clips">
                 <Row
                   title="Keep clips"
@@ -140,8 +134,9 @@ export function SettingsPage({ playNext, onPlayNextChange, onClose, onClipsDelet
                       value={String(settings.keepDays ?? FOREVER)}
                       options={(settings.keepDays === null ? KEEP_CHOICES : [...withCurrent(KEEP_CHOICES.filter((days) => days !== null), settings.keepDays), null]).map((days) => ({ value: String(days ?? FOREVER), label: keepLabel(days) }))}
                       disabled={saving || !settings.canExpire}
+                      loading={waiting}
                       className="w-34"
-                      onValueChange={(value) => void save({ keepDays: value === FOREVER ? null : Number(value) })}
+                      onValueChange={(value) => save({ keepDays: value === FOREVER ? null : Number(value) })}
                     />
                   }
                 >
@@ -159,18 +154,13 @@ export function SettingsPage({ playNext, onPlayNextChange, onClose, onClipsDelet
                     label="Quality of new clips"
                     value={settings.quality}
                     options={[{ value: 'original', label: 'Original' }, { value: '1080p', label: '1080p' }, { value: '720p', label: '720p' }]}
-                    disabled={saving}
+                    disabled={saving || waiting}
                     className="-mx-2 mt-3 w-[calc(100%+1rem)]"
-                    onValueChange={(value) => void save({ quality: value as Quality })}
+                    onValueChange={(value) => save({ quality: value as Quality })}
                   />
                 </Row>
               </Group>
-            ) : (
-              <p role="status" className={`${loadFailed ? '' : 'appear-late'} rounded-2xl bg-surface px-4 py-6 text-center text-sm text-muted`}>
-                {loadFailed ? <button type="button" onClick={load} className="font-medium text-foreground underline underline-offset-4">Could not load the server's settings. Try again</button> : 'Loading settings…'}
-              </p>
-            )}
-          </CrossFade>
+          </div>
 
           <div className="mt-6">
             <Group title="Playback on this device">
@@ -182,31 +172,40 @@ export function SettingsPage({ playNext, onPlayNextChange, onClose, onClipsDelet
             </Group>
           </div>
 
-          <Reveal show={settings !== undefined} marginTop="1.5rem">
-            {settings && (
+          <div aria-busy={!known} inert={!known} className="settings-values mt-6">
               <Group title="Storage on the server">
                 <Row
                   title="Space for recent clips"
                   description={`New and recently watched clips open faster from here. ${sizeLabel(settings.diskFreeBytes)} free on the server.`}
                   control={
-                    <GlassSelect
-                      label="Space for recent clips"
-                      value={String(settings.cacheGb)}
-                      options={withCurrent(CACHE_CHOICES_GB, settings.cacheGb).map((gb) => ({ value: String(gb), label: `${gb} GB` }))}
-                      disabled={saving}
-                      className="w-34"
-                      onValueChange={(value) => void save({ cacheGb: Number(value) })}
-                    />
+                    glass.look === 'solid' ? (
+                      <GlassSelect
+                        label="Space for recent clips"
+                        value={String(settings.cacheGb)}
+                        options={withCurrent(CACHE_CHOICES_GB, settings.cacheGb).map((gb) => ({ value: String(gb), label: `${gb} GB` }))}
+                        disabled={saving}
+                        loading={waiting}
+                        className="w-34"
+                        onValueChange={(value) => save({ cacheGb: Number(value) })}
+                      />
+                    ) : (
+                      <span className="text-foreground/70 tabular-nums">{cacheGb} GB</span>
+                    )
                   }
-                />
+                >
+                  {glass.look === 'glass' && (
+                    <div inert={waiting}>
+                      <StorageSlider label="Space for recent clips, in GB" gigabytes={cacheGb} onShow={setDraftGb} onSave={(gb) => save({ cacheGb: gb })} />
+                    </div>
+                  )}
+                </Row>
                 <Row
                   title={`${sizeLabel(settings.cacheBytes)} in use`}
                   description="Clearing this deletes no clips. They stay on Telegram."
-                  control={<button type="button" disabled={saving || settings.cacheBytes === 0} onClick={() => void run(async () => setSettings(await clearCache()))} className={PILL_BUTTON}>Clear</button>}
+                  control={<ClearButton solid={glass.look === 'solid'} disabled={waiting || settings.cacheBytes === 0} onClear={() => run(async () => server.replace(await clearCache()))} />}
                 />
               </Group>
-            )}
-          </Reveal>
+          </div>
 
           {getGlassEngine() && (
             <div className="mt-6">
@@ -216,20 +215,7 @@ export function SettingsPage({ playNext, onPlayNextChange, onClose, onClipsDelet
             </div>
           )}
         </div>
-      </div>
-      <Modal open={question !== undefined && present} onClose={() => setQuestion(undefined)} labelledBy={questionTitle} className="w-[calc(100%-2rem)] max-w-sm rounded-3xl p-6">
-        {question && (
-          <ConfirmDeletion
-            {...question}
-            titleId={questionTitle}
-            onCancel={() => setQuestion(undefined)}
-            onConfirm={() => {
-              setQuestion(undefined)
-              void save({ keepDays: question.keepDays }, question.deletes)
-            }}
-          />
-        )}
-      </Modal>
-    </main>
+      <DeleteDialog deletion={deletion} onClose={() => setDeletion(undefined)} onConfirm={deleteClips} />
+    </SectionPage>
   )
 }

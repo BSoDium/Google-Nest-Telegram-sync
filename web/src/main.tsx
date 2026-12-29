@@ -5,6 +5,7 @@ import { initSystemTheme } from '@/lib/theme'
 import { testNewDevice } from '@/lib/solidGlass'
 import { warmGlassControls } from '@/lib/warmGlassControls'
 import { App } from './App.tsx'
+import { ServerGate } from './ServerGate.tsx'
 import './index.css'
 
 initSystemTheme()
@@ -14,7 +15,9 @@ testNewDevice()
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <MotionConfig reducedMotion="user">
-      <App />
+      <ServerGate>
+        <App />
+      </ServerGate>
     </MotionConfig>
   </StrictMode>,
 )

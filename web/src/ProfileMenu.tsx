@@ -2,6 +2,7 @@ import { Dialog } from 'radix-ui'
 import { useEffect, useState, type ReactNode } from 'react'
 import { GlassMorph } from '@/components/GlassMorph'
 import { TailscaleLogo } from '@/components/TailscaleLogo'
+import { onServerBack } from '@/lib/serverReachability'
 import { fetchMe, type Me, type User } from './api.ts'
 import { agoLabel, initials, sizeLabel } from './format.ts'
 
@@ -18,7 +19,9 @@ export function useMe(): Me | undefined {
     load()
     const timer = setInterval(load, REFRESH_MS)
     document.addEventListener('visibilitychange', load)
+    const stopListening = onServerBack(load)
     return () => {
+      stopListening()
       clearInterval(timer)
       document.removeEventListener('visibilitychange', load)
     }
@@ -26,10 +29,10 @@ export function useMe(): Me | undefined {
   return me
 }
 
-function Avatar({ user }: { user: User }) {
+function Avatar({ user, large }: { user: User; large: boolean }) {
   const [failed, setFailed] = useState(false)
   return (
-    <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-tally text-sm font-semibold text-white">
+    <span className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-tally font-semibold text-white ${large ? 'size-13' : 'size-10 text-sm'}`}>
       {user.pictureUrl && !failed ? (
         <img src={user.pictureUrl} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="size-full object-cover" />
       ) : (
@@ -76,14 +79,14 @@ export function ProfileMenu({ me, floating }: { me: Me; floating: boolean }) {
   const syncAge = me.lastSyncAt === null ? null : Math.max(0, Date.now() - me.lastSyncAt)
   return (
     <GlassMorph
-      align="start"
+      align={floating ? 'end' : 'start'}
       side={floating ? 'up' : 'down'}
       placement={floating ? 'floating' : 'resting'}
       triggerLabel={`${user.name}: account and status`}
       className={`flex max-w-[calc(100vw-2rem)] ${floating ? 'w-76' : 'w-80'} flex-col gap-4 p-4 text-[15px]`}
       pill={
-        <span className={`flex h-12 min-w-0 items-center gap-2.5 px-1 ${floating ? '' : 'pr-5'}`}>
-          <Avatar key={user.pictureUrl} user={user} />
+        <span className={`flex min-w-0 items-center gap-2.5 ${floating ? 'h-[62px] px-[5px]' : 'h-12 px-1 pr-5'}`}>
+          <Avatar key={user.pictureUrl} user={user} large={floating} />
           {!floating && (
             <span className="min-w-0 text-left leading-tight">
               <span className="block truncate text-sm font-medium">{user.name}</span>

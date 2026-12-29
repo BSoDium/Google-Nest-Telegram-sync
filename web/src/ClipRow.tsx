@@ -1,5 +1,6 @@
 import { VideoOff } from 'lucide-react'
 import { memo, useState } from 'react'
+import { NewBadge } from './NewBadge.tsx'
 import { thumbnailUrl, type Clip } from './api.ts'
 import { durationLabel, type Clock } from './time.ts'
 
@@ -10,6 +11,8 @@ interface Props {
   selected: boolean
   /** It was recorded while the list was open. */
   arrived: boolean
+  /** It arrived and hasn't been opened yet. */
+  unseen: boolean
   onSelect: (clip: Clip) => void
 }
 
@@ -18,7 +21,7 @@ function showIfLoaded(image: HTMLImageElement | null) {
   if (image?.complete && image.naturalWidth > 0) image.dataset.loaded = ''
 }
 
-export const ClipRow = memo(function ClipRow({ clip, clock, showCamera, selected, arrived, onSelect }: Props) {
+export const ClipRow = memo(function ClipRow({ clip, clock, showCamera, selected, arrived, unseen, onSelect }: Props) {
   const [noThumbnail, setNoThumbnail] = useState(false)
   const duration = durationLabel(clip.durationMs)
   return (
@@ -42,6 +45,7 @@ export const ClipRow = memo(function ClipRow({ clip, clock, showCamera, selected
           <span className={`block text-xl font-medium tabular-nums transition-colors duration-(--quick) ${selected ? 'text-tally' : ''}`}>{clock.time(clip.startedAt)}</span>
           {showCamera && <span className="block truncate text-sm text-muted">{clip.camera}</span>}
         </span>
+        {unseen && <NewBadge />}
       </button>
     </li>
   )
