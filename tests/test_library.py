@@ -1,11 +1,12 @@
 import asyncio
 import datetime
+import sqlite3
 from types import SimpleNamespace
 
 import pytest
 
 from gallery.caption import clip_caption, parse_caption
-from gallery.clip_store import REMEMBER_DELETED_MS
+from gallery.clip_store import REMEMBER_DELETED_MS, ClipStore
 from gallery.library import NotDeleted
 from gallery.telegram_archive import ClipDeleted
 from tests.conftest import VIDEO, make_clip
@@ -114,6 +115,22 @@ async def test_a_bookmark_keeps_a_clip_past_its_age(library, archive):
     assert library.expired(30) == [2]
     await library.expire()
     assert (archive.deleted, library.store.message_ids()) == ([2], {1})
+
+
+def test_bookmarks_from_before_they_had_names_are_kept(tmp_path):
+    path = str(tmp_path / "old.sqlite")
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE bookmarks (message_id INTEGER NOT NULL, position_ms INTEGER NOT NULL, "
+                   "PRIMARY KEY (message_id, position_ms))")
+        db.execute("INSERT INTO bookmarks VALUES (1, 500)")
+    db.close()
+    # The second time, there is nothing left to change.
+    for label in ("Cat", None):
+        store = ClipStore(path)
+        store.save(make_clip(1))
+        store.add_bookmark(1, 500, label)
+        assert [labels for _, labels in store.bookmarks()] == [{500: "Cat"}]
+        store.close()
 
 
 def test_deleted_clips_are_forgotten_after_a_while_except_when_the_last_one_was(library):

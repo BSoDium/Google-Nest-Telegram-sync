@@ -37,6 +37,8 @@ export interface Overview {
 export interface BookmarkedClip extends Clip {
   /** Moments in the clip, in milliseconds from its start. */
   bookmarks: number[]
+  /** The names of those that have one, by moment. */
+  labels: Record<number, string>
 }
 
 export interface User {
@@ -119,8 +121,12 @@ export async function forgetFootage(): Promise<void> {
 const bookmarkedClips = ({ clips }: { clips: BookmarkedClip[] }) => clips
 /** Newest clip first. */
 export const fetchBookmarks = () => getJson<{ clips: BookmarkedClip[] }>('/api/bookmarks').then(bookmarkedClips)
-export const changeBookmark = (id: number, position: number, on: boolean) =>
-  getJson<{ clips: BookmarkedClip[] }>(`/api/clips/${id}/bookmarks/${position}`, { method: on ? 'PUT' : 'DELETE' }).then(bookmarkedClips)
+/** Without a label, a bookmark that is there already keeps its own. */
+export const changeBookmark = (id: number, position: number, on: boolean, label?: string) =>
+  getJson<{ clips: BookmarkedClip[] }>(`/api/clips/${id}/bookmarks/${position}`, {
+    method: on ? 'PUT' : 'DELETE',
+    ...(on && label !== undefined && { body: JSON.stringify({ label }), headers: { 'Content-Type': 'application/json' } }),
+  }).then(bookmarkedClips)
 
 export const fetchMe = () => getJson<Me>('/api/me')
 export const fetchSettings = () => getJson<Settings>('/api/settings')

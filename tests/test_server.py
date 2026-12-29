@@ -254,3 +254,19 @@ async def test_bookmarks(client, library):
     assert await marks("GET", "/api/bookmarks") == [(1, [1500, 4000])]
     assert (await client.put("/api/clips/1/bookmarks/90000")).status == 400
     assert (await client.put("/api/clips/3/bookmarks/0")).status == 404
+
+
+async def test_a_bookmark_can_have_a_name(client, library):
+    library.store.save(make_clip(1, started_at=1))
+
+    async def labels(**body):
+        answer = await (await client.put("/api/clips/1/bookmarks/1500", **body)).json()
+        return answer["clips"][0]["labels"]
+
+    assert await labels() == {}
+    assert await labels(json={"label": "  The cat\n jumps "}) == {"1500": "The cat jumps"}
+    # Marking it once more is not renaming it.
+    assert await labels() == {"1500": "The cat jumps"}
+    assert await labels(json={"label": ""}) == {}
+    for body in ({"label": "x" * 61}, {"label": 5}, {}, []):
+        assert (await client.put("/api/clips/1/bookmarks/1500", json=body)).status == 400

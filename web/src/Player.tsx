@@ -2,6 +2,7 @@ import { Bookmark } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CrossFade } from '@/components/CrossFade'
+import { isDialogOpen } from '@/lib/dialogs'
 import { hapticTick } from '@/lib/haptics'
 import { reportConnectionTrouble } from '@/lib/serverReachability'
 import { useStableCallback } from '@/lib/useStableCallback'
@@ -30,6 +31,8 @@ interface Props {
   /** Moments in the clip, in milliseconds. */
   bookmarks: number[]
   onBookmark: (position: number, on: boolean) => void
+  labelOf: (position: number) => string
+  onNameBookmark: (position: number) => void
   onShowBookmarks: () => void
   onDelete: () => void
   /** Something else has the attention: a page over the player, or a question. */
@@ -42,7 +45,7 @@ interface Props {
   facts?: ReactNode
 }
 
-export function Player({ clip, clock, autoPlay, moment, bookmarks, onBookmark, onShowBookmarks, onDelete, covered, archiveConnected, onNewer, onOlder, onEnded, facts }: Props) {
+export function Player({ clip, clock, autoPlay, moment, bookmarks, onBookmark, labelOf, onNameBookmark, onShowBookmarks, onDelete, covered, archiveConnected, onNewer, onOlder, onEnded, facts }: Props) {
   const video = useRef<HTMLVideoElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const [failedUrl, setFailedUrl] = useState<string>()
@@ -79,7 +82,7 @@ export function Player({ clip, clock, autoPlay, moment, bookmarks, onBookmark, o
 
   const onKeyDown = useStableCallback((event: KeyboardEvent) => {
     const { target } = event
-    if (covered || event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]') || !(target instanceof Element)) return
+    if (covered || event.ctrlKey || event.metaKey || event.altKey || isDialogOpen() || !(target instanceof Element)) return
     const act = {
       ' ': () => !target.closest(HAS_SPACE_KEY) && !event.repeat && togglePlaying(video.current),
       ArrowLeft: () => !target.closest(HAS_ARROW_KEYS) && skip(video.current, -SKIP_S),
@@ -152,7 +155,7 @@ export function Player({ clip, clock, autoPlay, moment, bookmarks, onBookmark, o
           </CrossFade>
         </div>
         {facts}
-        <ClipActions downloadUrl={url} fileName={`${clock.dayOf(clip.startedAt)} ${clock.timeWithSeconds(clip.startedAt).replaceAll(':', '.')}.mp4`} marked={mark !== undefined} onMark={toggleMark} onShowBookmarks={onShowBookmarks} onDelete={archiveConnected ? onDelete : undefined} onOlder={onOlder} onNewer={onNewer} />
+        <ClipActions downloadUrl={url} fileName={`${clock.dayOf(clip.startedAt)} ${clock.timeWithSeconds(clip.startedAt).replaceAll(':', '.')}.mp4`} marked={mark !== undefined} onMark={toggleMark} onNameMark={mark === undefined ? undefined : () => onNameBookmark(mark)} named={mark !== undefined && labelOf(mark) !== ''} onShowBookmarks={onShowBookmarks} onDelete={archiveConnected ? onDelete : undefined} onOlder={onOlder} onNewer={onNewer} />
       </div>
     </div>
   )

@@ -1,4 +1,4 @@
-import { Bookmark, BookmarkCheck, ChevronDown, ChevronUp, Download, Ellipsis, Trash2 } from 'lucide-react'
+import { Bookmark, BookmarkCheck, ChevronDown, ChevronUp, Download, Ellipsis, Pencil, Trash2 } from 'lucide-react'
 import { Menu } from '@ui-sdk/react/menu'
 import { useState, type ReactNode } from 'react'
 import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from '@/components/liquid-glass/glass-button-group'
@@ -16,6 +16,10 @@ interface Props {
   /** The moment that is showing has a bookmark. */
   marked: boolean
   onMark: () => void
+  /** Undefined where there is no bookmark to name. */
+  onNameMark: (() => void) | undefined
+  /** The bookmark has a name already. */
+  named: boolean
   onShowBookmarks: () => void
   onNewer: (() => void) | undefined
   onOlder: (() => void) | undefined
@@ -25,7 +29,7 @@ interface Props {
 
 export const markLabel = (marked: boolean) => (marked ? 'Remove bookmark' : 'Bookmark this moment')
 
-export function ClipActions({ downloadUrl, fileName, marked, onMark, onShowBookmarks, onOlder, onNewer, onDelete }: Props) {
+export function ClipActions({ downloadUrl, fileName, marked, onMark, onNameMark, named, onShowBookmarks, onOlder, onNewer, onDelete }: Props) {
   const solid = useSolidGlass()
   // The menu lines up with all of the buttons, not only with the one that opens it.
   const [bar, setBar] = useState<HTMLDivElement | null>(null)
@@ -37,6 +41,7 @@ export function ClipActions({ downloadUrl, fileName, marked, onMark, onShowBookm
 
   // An array rather than a fragment: the kit brings in one child after another.
   const items = [
+    onNameMark && <GlassDropdownMenuItem key="name" onSelect={onNameMark}><Pencil aria-hidden />{named ? 'Rename bookmark' : 'Name bookmark'}</GlassDropdownMenuItem>,
     <GlassDropdownMenuItem key="bookmarks" onSelect={onShowBookmarks}><BookmarkCheck aria-hidden />All bookmarks</GlassDropdownMenuItem>,
     <GlassDropdownMenuItem key="download" onSelect={() => download(downloadUrl, fileName)}><Download aria-hidden />Download</GlassDropdownMenuItem>,
     <GlassDropdownMenuItem key="delete" destructive disabled={!onDelete} onSelect={onDelete} className="data-disabled:opacity-40"><Trash2 aria-hidden />Delete clip</GlassDropdownMenuItem>,
