@@ -1,9 +1,9 @@
 import { ToggleGroup } from 'radix-ui';
 import { GlassPill } from '@/components/GlassPill';
-import { GlassLens } from '@/components/liquid-glass/glass-lens';
-import { keepLensDown, LENS_BAR, LENS_HIGHLIGHT } from '@/lib/lensBar';
+import { GlassTabBar } from '@/components/liquid-glass/glass-tab-bar';
+import { CONTROL_GLASS } from '@/lib/glassLook';
+import { NO_PRESS_LIGHT } from '@/lib/pressLight';
 import { useSolidGlass } from '@/lib/solidGlass';
-import { useElementSize } from '@/lib/useElementSize';
 import { cn } from '@/lib/utils';
 
 interface SegmentedChoiceProps {
@@ -15,43 +15,62 @@ interface SegmentedChoiceProps {
   onValueChange: (value: string) => void;
 }
 
-/** A few choices side by side, for one important enough to see them all, in the glass of the app's tabs. Arrow keys only move the focus, so passing over a choice doesn't make it. */
+const BAR = [
+  // The kit colours the current tab like a link. Here only the pill marks it.
+  '[--tab-bar-accent:var(--foreground)] [&_[role=tablist]]:text-foreground/70!',
+  // The kit's tabs are an icon over a small word. These are the word alone.
+  '[&_[role=tab]>[aria-hidden]]:hidden [&_[role=tab]]:pt-0 [&_[role=tab]]:text-sm [&_[role=tab]]:leading-5 [&_[role=tab]]:tracking-normal',
+  '[&_[role=tablist]]:h-12 sm:[&_[role=tablist]]:h-11',
+];
+
+/**
+ * A few choices side by side, for one important enough to see them all. It is the kit's tab bar, because the
+ * pill of its segmented control is swapped for a softer picture of itself while it moves, and jumps back in one frame.
+ */
 export function SegmentedChoice({ label, value, options, disabled, className, onValueChange }: SegmentedChoiceProps) {
   const solid = useSolidGlass();
-  const [barRef, barSize] = useElementSize();
+  if (solid) return <SolidChoice {...{ label, value, options, disabled, className, onValueChange }} />;
 
   return (
+    <div className={cn(BAR, className)} inert={disabled} {...NO_PRESS_LIGHT}>
+      <GlassTabBar
+        {...CONTROL_GLASS}
+        surface="liquid"
+        lens="frosted"
+        aria-label={label}
+        items={options.map((option) => ({ ...option, icon: null }))}
+        value={value}
+        onValueChange={onValueChange}
+        // The kit sets a phone bar's width here, which would win over a class.
+        style={{ width: undefined }}
+      />
+    </div>
+  );
+}
+
+/** The same choices for devices that draw glass slowly or are set to reduce transparency. */
+function SolidChoice({ label, value, options, disabled, className, onValueChange }: SegmentedChoiceProps) {
+  return (
     <ToggleGroup.Root
-      ref={barRef}
       asChild
       type="single"
       value={value}
       disabled={disabled}
       aria-label={label}
       // Pressing the current choice again would clear it.
-      onValueChange={(next) => {
-        if (next === '') return;
-        onValueChange(next);
-      }}
+      onValueChange={(next) => next !== '' && onValueChange(next)}
     >
-      <GlassPill placement="control" className={cn(LENS_BAR, 'grid h-12 w-full auto-cols-fr grid-flow-col items-stretch p-1 sm:h-11', className)}>
-        {/* Its value carries the width too: the lens only looks up its place again when the value changes. */}
-        <GlassLens value={`${value} ${barSize?.width}`} orientation="horizontal" disabled={solid} />
+      <GlassPill className={cn('grid h-12 w-full auto-cols-fr grid-flow-col items-stretch p-1 sm:h-11', className)}>
         {options.map((option) => (
           <ToggleGroup.Item
             key={option.value}
             value={option.value}
             className={cn(
-              'group/choice relative inline-flex cursor-pointer items-center justify-center rounded-full px-3 text-sm font-semibold whitespace-nowrap outline-none select-none focus-visible:ring-2 focus-visible:ring-ring',
-              'transition-[background-color,color] duration-200 [[data-glass-moving]_&]:transition-none',
-              option.value === value ? 'text-foreground' : 'text-foreground/70 hover:bg-foreground/3 hover:text-foreground dark:hover:bg-foreground/6',
+              'cursor-pointer rounded-full px-3 text-sm font-semibold whitespace-nowrap transition-colors duration-200 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring',
+              option.value === value ? 'bg-[#ededef] text-foreground dark:bg-neutral-700' : 'text-foreground/70 hover:bg-foreground/3 hover:text-foreground dark:hover:bg-foreground/6',
             )}
-            onPointerDown={(event) => {
-              if (option.value !== value) keepLensDown(event.pointerId);
-            }}
           >
-            {option.value === value && <span aria-hidden="true" data-glass-highlight="" className={LENS_HIGHLIGHT} />}
-            <span className="relative z-20 transition-[scale] duration-200 group-active/choice:scale-95 motion-reduce:group-active/choice:scale-100">{option.label}</span>
+            {option.label}
           </ToggleGroup.Item>
         ))}
       </GlassPill>

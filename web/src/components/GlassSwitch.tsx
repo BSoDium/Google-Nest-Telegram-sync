@@ -8,7 +8,7 @@ import { useSolidGlass } from '@/lib/solidGlass';
 import { endDrag, moveGesture, startGesture, type SwitchGesture } from '@/lib/switchGesture';
 import { KNOB_TRAVEL_PX } from '@/lib/switchShape';
 import { useStableCallback } from '@/lib/useStableCallback';
-import { useRequestedChecked } from '@/lib/useRequestedChecked';
+import { useRequestedValue } from '@/lib/useRequestedValue';
 import { cn } from '@/lib/utils';
 
 interface GlassSwitchProps {
@@ -41,7 +41,7 @@ function swallowNextClick(): void {
  */
 export function GlassSwitch({ label, checked, disabled, onCheckedChange, onHeldChange }: GlassSwitchProps) {
   const solid = useSolidGlass();
-  const { shown, saving, request } = useRequestedChecked(checked, onCheckedChange);
+  const { shown, saving, request } = useRequestedValue(checked, onCheckedChange);
   // `startOn`: where the switch was when the lens took over. `drawn`: the lens is on screen, so the plain switch can hide.
   const [lens, setLens] = useState<{ startOn: boolean; drawn: boolean } | null>(null);
   const lensInput = useRef<SwitchLensInput>({ on: checked, pressed: false, dragPosition: null });

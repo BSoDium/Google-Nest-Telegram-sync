@@ -22,6 +22,13 @@ export const CLEAR_OPTICS: GlassOptics = {
 };
 export const CLEAR_DARK = { tint: 0.7, tintColor: '#1c1c1e', borderColor: '#ffffff', borderAlpha: 0.2 };
 
+// On a card, the grey behind it would make it duller than the fields beside it.
+export const CONTROL_GLASS: { tint: number; blur: number; optics: GlassOptics } = {
+  tint: 0.95,
+  blur: 0,
+  optics: { ...CLEAR_OPTICS, refraction: 0, dark: { ...CLEAR_DARK, tint: 0.95 } },
+};
+
 // Text lies on it, so the page behind is only a hint: bent or saturated, it shows as streaks and blobs of colour.
 export const PANEL_GLASS: { tint: number; blur: number; optics: GlassOptics } = {
   tint: 0.88,
