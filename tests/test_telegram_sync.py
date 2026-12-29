@@ -49,3 +49,26 @@ async def test_a_clip_is_sent_and_kept_in_the_chosen_quality(tmp_path, monkeypat
     await sync.sync()
     assert sync._telegram_bot.send_video.await_args.kwargs["video"].getvalue() == b"720p of video"
     assert await library.cache.read(library.store.get(9), 0) == b"720p of video"
+
+
+async def test_a_deleted_clip_is_not_fetched_again_even_when_it_grows_or_the_state_is_lost(tmp_path, monkeypatch, library):
+    monkeypatch.setattr(TelegramEventsSync, "STATE_FILE_PATH", str(tmp_path / "sent.json"))
+    monkeypatch.setattr("telegram_sync.get_video_metadata", lambda _video: METADATA)
+    camera = NestDoorbellDevice(None, "device", "Cam")
+    camera.download_camera_event = MagicMock(return_value=b"video")
+
+    def new_sync(seconds, start=START):
+        camera.get_events = lambda **_: [CameraEvent(device=camera, start_time=start, duration=datetime.timedelta(seconds=seconds))]
+        sync = TelegramEventsSync("1:token", "-1001", "Europe/Paris", [camera], library)
+        sync._telegram_bot = MagicMock(send_video=AsyncMock(return_value=MagicMock(message_id=9)), edit_message_media=AsyncMock())
+        return sync
+
+    await new_sync(20).sync()
+    await library.delete(library.store.get(9))
+    camera.download_camera_event.reset_mock()
+    await new_sync(30).sync()
+    (tmp_path / "sent.json").unlink(missing_ok=True)
+    await new_sync(30).sync()
+    camera.download_camera_event.assert_not_called()
+    await new_sync(20, START + datetime.timedelta(seconds=40)).sync()
+    camera.download_camera_event.assert_called_once()

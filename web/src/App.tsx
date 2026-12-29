@@ -9,11 +9,12 @@ import { followScrolling, pageChanged } from '@/lib/redrawGlass'
 import { useSolidGlass } from '@/lib/solidGlass'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useStableCallback } from '@/lib/useStableCallback'
-import type { Clip } from './api.ts'
+import { deleteClip, type Clip } from './api.ts'
 import { ClipFacts } from './ClipFacts.tsx'
 import { ClipList } from './ClipList.tsx'
 import { CoverPage } from './CoverPage.tsx'
 import { DesktopClips } from './DesktopClips.tsx'
+import { DeleteClipDialog } from './DeleteDialog.tsx'
 import { DaysPage } from './DaysPage.tsx'
 import { LivePage } from './LivePage.tsx'
 import { FADE_IN, FADE_OUT } from './motion.ts'
@@ -22,8 +23,9 @@ import { usePlayNext } from './preferences.ts'
 import { ProfileMenu, useMe } from './ProfileMenu.tsx'
 import { SettingsPage } from './SettingsPage.tsx'
 import { TabBar } from './TabBar.tsx'
-import { createClock } from './time.ts'
+import { createClock, dayLabel } from './time.ts'
 import { UpdateNotice } from './UpdateNotice.tsx'
+import { useBookmarks } from './useBookmarks.ts'
 import { useSection, type Section } from './useSection.ts'
 import { useServerSettings } from './useServerSettings.ts'
 import { useTimeline } from './useTimeline.ts'
@@ -48,8 +50,9 @@ function bringIntoView(row: Element, list: Element) {
 }
 
 export function App() {
-  const { timeline, overview, failed, refresh, loadOlder, loadNewer, goToDay } = useTimeline()
+  const { timeline, overview, failed, refresh, loadOlder, loadNewer, goToDay, remove } = useTimeline()
   const me = useMe()
+  const bookmarks = useBookmarks()
   const { section, shown: alreadyShown, go } = useSection()
   const covered = section !== 'clips'
   // Hidden glass would still melt into glass that lies over it, so the clips are moved out of sight once they are covered. That keeps their scroll position, which removing them would not.
@@ -60,6 +63,12 @@ export function App() {
   const [playNext, setPlayNext] = usePlayNext()
   const isDesktop = useMediaQuery(DESKTOP_QUERY)
   const [chosen, setChosen] = useState<Clip>()
+  const [moment, setMoment] = useState<{ position: number }>()
+  // It took the place of a deleted one, and nobody asked to see it.
+  const [waits, setWaits] = useState<number>()
+  /** On a large screen, where they take the place of the chart of all days. */
+  const [showsBookmarks, setShowsBookmarks] = useState(false)
+  const [deleting, setDeleting] = useState<Clip>()
   const scroller = useRef<HTMLDivElement>(null)
   const tabs = useRef<HTMLDivElement>(null)
   // Fades the list by covering it: the glass above keeps a picture of the list, which would be a faded one.
@@ -76,8 +85,10 @@ export function App() {
   // The list has the longer version of a clip that grew, but swapping it in would interrupt playback.
   const shown = chosen ?? clips[0]
 
-  const play = useCallback((clip: Clip) => {
+  const play = useCallback((clip: Clip, position?: number) => {
     setChosen(clip)
+    setMoment(position === undefined ? undefined : { position })
+    setWaits(undefined)
     setUnseen((ids) => (ids.has(clip.id) ? new Set([...ids].filter((id) => id !== clip.id)) : ids))
   }, [])
 
@@ -161,21 +172,55 @@ export function App() {
     scroller.current?.scrollTo({ top: 0 })
   }
 
+  /** Plays the clip that `matches`, once the list has gone back as far as `day` for it. */
+  const playFrom = async (day: string, matches: (clip: Clip) => boolean, isPast: (clip: Clip) => boolean, position?: number) => {
+    const listed = clips.find(matches)
+    if (listed) return play(listed, position)
+    const jump = ++jumps.current
+    if (veil.current) animate(veil.current, { opacity: LEAVING_VEIL }, FADE_OUT)
+    // Also done once it has gone past it, as the clip may have been deleted.
+    const loaded = await goToDay(day, day === overview?.days[0]?.date, (clip) => matches(clip) || isPast(clip))
+    if (jump !== jumps.current) return
+    if (veil.current) animate(veil.current, { opacity: loaded ? [1, 0] : 0 }, FADE_IN)
+    const found = loaded?.clips.find(matches)
+    if (found) play(found, position)
+  }
+
   /** Plays the clip of that minute, or opens the whole day. */
   const pickMoment = async (day: string, minute?: number) => {
     if (minute === undefined || !clock) return pickDay(day)
     const starts = (clip: Clip) => clock.dayOf(clip.startedAt) === day && clock.minuteOfDay(clip.startedAt) === minute
-    const listed = clips.find(starts)
-    if (listed) return play(listed)
-    const jump = ++jumps.current
-    if (veil.current) animate(veil.current, { opacity: LEAVING_VEIL }, FADE_OUT)
-    // Also done once it has gone past that minute, as the clip may have been deleted.
-    const reached = (clip: Clip) => starts(clip) || clock.dayOf(clip.startedAt) < day
-    const loaded = await goToDay(day, day === overview?.days[0]?.date, reached)
-    if (jump !== jumps.current) return
-    if (veil.current) animate(veil.current, { opacity: loaded ? [1, 0] : 0 }, FADE_IN)
-    const found = loaded?.clips.find(starts)
-    if (found) play(found)
+    return playFrom(day, starts, (clip) => clock.dayOf(clip.startedAt) < day)
+  }
+
+  const playMoment = useStableCallback((clip: Clip, position: number) => {
+    if (!clock) return
+    go('clips')
+    void playFrom(clock.dayOf(clip.startedAt), ({ id }) => id === clip.id, ({ startedAt }) => startedAt < clip.startedAt, position)
+  })
+
+  // A phone has them at the top of its page of days.
+  const findBookmarks = () => (isDesktop ? setShowsBookmarks(true) : go('days'))
+
+  const bookmark = (clip: Clip, position: number, on: boolean) => {
+    if (on && clock && !(isDesktop && showsBookmarks)) {
+      toast(`Bookmarked ${clock.timeWithSeconds(clip.startedAt + position)}`, { id: 'bookmark', action: { label: 'Show all', onAction: findBookmarks } })
+    }
+    bookmarks.change(clip, position, on).catch((error: unknown) => {
+      console.warn('Could not change the bookmark', error)
+      toast(on ? 'The bookmark was not saved' : 'The bookmark was not removed', { id: 'bookmark' })
+    })
+  }
+
+  const confirmDelete = async (clip: Clip) => {
+    await deleteClip(clip.id)
+    const at = clips.findIndex(({ id }) => id === clip.id)
+    const next = clips[at + 1] ?? clips[at - 1]
+    setChosen(next)
+    setMoment(undefined)
+    setWaits(next?.id)
+    remove(clip.id)
+    bookmarks.reload()
   }
 
   const pickClip = useStableCallback((day: string, minute?: number) => void pickMoment(day, minute))
@@ -207,12 +252,17 @@ export function App() {
         {section === 'live' ? (
           <LivePage onBack={back} />
         ) : section === 'days' ? (
-          <DaysPage days={overview?.days ?? []} today={clock?.dayOf(Date.now()) ?? ''} onPick={(day) => void pickDay(day)} onBack={back} />
+          <DaysPage days={overview?.days ?? []} today={clock?.dayOf(Date.now()) ?? ''} clock={clock} bookmarks={bookmarks.clips} onPlayMoment={playMoment} onPick={(day) => void pickDay(day)} onBack={back} />
         ) : (
           <SettingsPage server={server} playNext={playNext} onPlayNextChange={setPlayNext} onBack={back} onClipsDeleted={() => void refresh()} />
         )}
       </CoverPage>
       <UpdateNotice />
+      <DeleteClipDialog
+        clip={deleting && clock && `${dayLabel(clock.dayOf(deleting.startedAt), clock.dayOf(Date.now()))}, ${clock.timeWithSeconds(deleting.startedAt)}`}
+        onClose={() => setDeleting(undefined)}
+        onConfirm={() => confirmDelete(deleting!)}
+      />
       {!isDesktop && (
         // Left out of each other's picture: the two lie side by side, and drawing one glass into another is the slowest part of it.
         <div ref={tabs} data-glass-skip="" className="tabs pointer-events-none fixed bottom-(--floating-bottom) z-40 flex items-end justify-center gap-2 *:pointer-events-auto">
@@ -257,8 +307,13 @@ export function App() {
     <Player
       clip={shown}
       clock={clock}
-      autoPlay={chosen !== undefined}
-      covered={covered}
+      autoPlay={chosen !== undefined && chosen.id !== waits}
+      moment={moment}
+      bookmarks={bookmarks.of(shown.id)}
+      onBookmark={(position, on) => bookmark(shown, position, on)}
+      onShowBookmarks={findBookmarks}
+      onDelete={() => setDeleting(shown)}
+      covered={covered || deleting !== undefined}
       archiveConnected={overview.archiveConnected}
       onOlder={older && (() => play(older))}
       onNewer={newer || canLoadNewer ? () => void playNewer() : undefined}
@@ -266,7 +321,7 @@ export function App() {
       facts={isDesktop && <ClipFacts clip={shown} previous={older} />}
     />
   )
-  const list = <ClipList timeline={timeline} overview={overview} clock={clock} selected={shown} failed={failed} unseen={unseen} onSelect={play} onOlder={loadOlder} onNewer={loadNewer} onPick={isDesktop ? pickClip : undefined} />
+  const list = <ClipList timeline={timeline} overview={overview} clock={clock} selected={shown} failed={failed} unseen={unseen} bookmarked={bookmarks.bookmarked} onSelect={play} onOlder={loadOlder} onNewer={loadNewer} onPick={isDesktop ? pickClip : undefined} />
   // Fades the list without fading what glass pictures.
   const listVeil = <div ref={veil} aria-hidden data-glass-skip="" className="pointer-events-none absolute inset-0 z-10 bg-background opacity-0" />
 
@@ -287,6 +342,10 @@ export function App() {
             overview={overview}
             clock={clock}
             selected={shown}
+            bookmarks={bookmarks.clips}
+            onPlayMoment={playMoment}
+            showsBookmarks={showsBookmarks}
+            onShowBookmarks={setShowsBookmarks}
             onPick={pickClip}
           />
         </main>

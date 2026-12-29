@@ -14,9 +14,22 @@ CREATE TABLE IF NOT EXISTS clips (
     height INTEGER
 );
 CREATE INDEX IF NOT EXISTS clips_by_time ON clips (started_at, message_id);
+CREATE TABLE IF NOT EXISTS bookmarks (
+    message_id INTEGER NOT NULL,
+    position_ms INTEGER NOT NULL,
+    PRIMARY KEY (message_id, position_ms)
+);
+CREATE TABLE IF NOT EXISTS deleted_clips (
+    message_id INTEGER PRIMARY KEY,
+    camera TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    deleted_at INTEGER NOT NULL
+);
 """
 
 COLUMNS = "message_id, camera, started_at, duration_ms, size, width, height"
+# Google lists the events of the last 3 hours, so this is far longer than a deleted clip can come back.
+REMEMBER_DELETED_MS = 7 * 24 * 60 * 60 * 1000
 
 
 @dataclass(frozen=True)
@@ -58,7 +71,49 @@ class ClipStore:
 
     def remove(self, message_id: int) -> None:
         with self._db:
-            self._db.execute("DELETE FROM clips WHERE message_id = ?", (message_id,))
+            self._remove(message_id)
+
+    def _remove(self, message_id: int) -> None:
+        self._db.execute("DELETE FROM clips WHERE message_id = ?", (message_id,))
+        self._db.execute("DELETE FROM bookmarks WHERE message_id = ?", (message_id,))
+
+    def remove_for_good(self, clip: Clip, now: int) -> None:
+        """Also remembers it for a while, so that the sync doesn't bring it back."""
+        with self._db:
+            self._remove(clip.message_id)
+            # Before adding this one: the time of the last deletion is always kept.
+            self._db.execute("DELETE FROM deleted_clips WHERE deleted_at < ?", (now - REMEMBER_DELETED_MS,))
+            self._db.execute("INSERT OR REPLACE INTO deleted_clips VALUES (?, ?, ?, ?)",
+                             (clip.message_id, clip.camera, clip.started_at, now))
+
+    def is_deleted(self, message_id: int) -> bool:
+        return self._db.execute("SELECT 1 FROM deleted_clips WHERE message_id = ?", (message_id,)).fetchone() is not None
+
+    def was_deleted(self, camera: str, started_at: int) -> bool:
+        """Compared by the second, as the time of a clip read back from Telegram has no more than that."""
+        return self._db.execute("SELECT 1 FROM deleted_clips WHERE camera = ? AND started_at / 1000 = ?",
+                                (camera, started_at // 1000)).fetchone() is not None
+
+    def last_deleted_at(self) -> Optional[int]:
+        return self._db.execute("SELECT MAX(deleted_at) FROM deleted_clips").fetchone()[0]
+
+    def add_bookmark(self, message_id: int, position_ms: int) -> None:
+        with self._db:
+            self._db.execute("INSERT OR IGNORE INTO bookmarks VALUES (?, ?)", (message_id, position_ms))
+
+    def remove_bookmark(self, message_id: int, position_ms: int) -> None:
+        with self._db:
+            self._db.execute("DELETE FROM bookmarks WHERE message_id = ? AND position_ms = ?", (message_id, position_ms))
+
+    def bookmarks(self) -> list[tuple[Clip, list[int]]]:
+        """The clips with bookmarks, newest first, and where in the clip those are."""
+        positions: dict[int, list[int]] = {}
+        for message_id, position in self._db.execute("SELECT message_id, position_ms FROM bookmarks ORDER BY position_ms"):
+            positions.setdefault(message_id, []).append(position)
+        rows = self._db.execute(
+            f"SELECT {COLUMNS} FROM clips WHERE message_id IN (SELECT message_id FROM bookmarks) "
+            "ORDER BY started_at DESC, message_id DESC")
+        return [(clip, positions[clip.message_id]) for clip in (Clip(*row) for row in rows)]
 
     def get(self, message_id: int) -> Optional[Clip]:
         row = self._db.execute(
@@ -76,8 +131,10 @@ class ClipStore:
         return self._db.execute("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM clips").fetchone()
 
     def ids_before(self, started_at: int) -> list[int]:
+        """Without the clips that have a bookmark."""
         return [row[0] for row in self._db.execute(
-            "SELECT message_id FROM clips WHERE started_at < ? ORDER BY started_at", (started_at,))]
+            "SELECT message_id FROM clips WHERE started_at < ? AND message_id NOT IN (SELECT message_id FROM bookmarks) "
+            "ORDER BY started_at", (started_at,))]
 
     def older_than(self, cursor: Optional[tuple[int, int]], limit: int) -> list[Clip]:
         """The clips just before `cursor`, or the latest ones without it. Newest first."""

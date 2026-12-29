@@ -17,6 +17,8 @@ interface Props {
   selected: Clip | undefined
   failed: boolean
   unseen: ReadonlySet<number>
+  /** The clips with a bookmark. */
+  bookmarked: ReadonlySet<number>
   onSelect: (clip: Clip) => void
   onOlder: () => Promise<unknown>
   onNewer: () => Promise<unknown>
@@ -24,7 +26,7 @@ interface Props {
   onPick?: (day: string, minute: number) => void
 }
 
-export function ClipList({ timeline, overview, clock, selected, failed, unseen, onSelect, onOlder, onNewer, onPick }: Props) {
+export function ClipList({ timeline, overview, clock, selected, failed, unseen, bookmarked, onSelect, onOlder, onNewer, onPick }: Props) {
   const { clips, hasOlder, hasNewer } = timeline
   const Item = onPick ? ClipTile : ClipRow
   const end = useRef<HTMLDivElement>(null)
@@ -66,7 +68,7 @@ export function ClipList({ timeline, overview, clock, selected, failed, unseen, 
             {onPick ? (
               // Above the next one while it shows a picture below itself.
               <header className="sticky top-0 z-10 bg-background px-4 pb-2 hover:z-20">
-                <DayTimeline date={date} days={allDays} clips={dayClips} clock={clock} activeMinute={active} explained={index === 0} onPick={onPick} />
+                <DayTimeline date={date} days={allDays} clips={dayClips} bookmarked={bookmarked} clock={clock} activeMinute={active} explained={index === 0} onPick={onPick} />
               </header>
             ) : (
               <header className="sticky top-0 z-10 bg-background px-4 pt-3 pb-2">
@@ -79,7 +81,7 @@ export function ClipList({ timeline, overview, clock, selected, failed, unseen, 
             )}
             <ul className={onPick ? 'clip-tiles px-2 pb-5' : undefined}>
               {dayClips.map((clip) => (
-                <Item key={`${clip.id}-${clip.version}`} clip={clip} clock={clock} showCamera={showCamera} selected={clip.id === selected?.id} arrived={timeline.arrived?.has(clip.id) ?? false} unseen={unseen.has(clip.id)} onSelect={onSelect} />
+                <Item key={`${clip.id}-${clip.version}`} clip={clip} clock={clock} showCamera={showCamera} selected={clip.id === selected?.id} arrived={timeline.arrived?.has(clip.id) ?? false} unseen={unseen.has(clip.id)} bookmarked={bookmarked.has(clip.id)} onSelect={onSelect} />
               ))}
             </ul>
           </section>

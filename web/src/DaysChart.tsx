@@ -1,9 +1,10 @@
-import { memo, useEffect, useRef, useState } from 'react'
-import type { Day } from './api.ts'
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
+import type { BookmarkedClip, Day } from './api.ts'
+import { BookmarkCards, type PlayMoment } from './BookmarkCards.tsx'
 import { nearestMinute } from './dayStats.ts'
 import { HourAxis, minuteAt, MINUTES_PER_DAY, share } from './DayTimeline.tsx'
 import { clipCount } from './format.ts'
-import { dayLabel, minuteLabel, monthLabel, shortDayLabel } from './time.ts'
+import { dayLabel, minuteLabel, monthLabel, shortDayLabel, type Clock } from './time.ts'
 
 /** Pointing this close to a clip means that clip. Anywhere else, it means the day. */
 const NEAR_MINUTES = 25
@@ -18,15 +19,47 @@ interface Props {
   onPick: (day: string, minute?: number) => void
 }
 
+interface PanelProps extends Props {
+  clock: Clock
+  bookmarks: BookmarkedClip[]
+  onPlayMoment: PlayMoment
+  showsBookmarks: boolean
+  onShowBookmarks: (show: boolean) => void
+}
+
+/** Ways to an older clip: by its day, or by a moment that was marked in it. */
+export function DaysChart({ clock, bookmarks, onPlayMoment, showsBookmarks, onShowBookmarks, ...chart }: PanelProps) {
+  const moments = bookmarks.reduce((count, clip) => count + clip.bookmarks.length, 0)
+  const tab = (label: ReactNode, bookmarksTab: boolean) => (
+    <button type="button" aria-pressed={showsBookmarks === bookmarksTab} onClick={() => onShowBookmarks(bookmarksTab)} className="font-semibold text-muted transition-colors duration-(--quick) hover:text-foreground aria-pressed:text-foreground">
+      {label}
+    </button>
+  )
+  return (
+    <section aria-label={showsBookmarks ? 'Bookmarks' : 'All days'} className="flex min-h-40 flex-1 flex-col">
+      <div role="group" aria-label="Find a clip by" className="mb-2 flex gap-4">
+        {tab('All days', false)}
+        {tab(<>Bookmarks{moments > 0 && <span className="ml-1.5 font-normal text-muted tabular-nums">{moments}</span>}</>, true)}
+      </div>
+      {!showsBookmarks ? <Chart {...chart} /> : moments ? (
+        <div className="-m-1 min-h-0 flex-1 overflow-y-auto p-1 [scrollbar-width:none]">
+          <BookmarkCards clips={bookmarks} clock={clock} onPlay={onPlayMoment} className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3" />
+        </div>
+      ) : (
+        <p className="py-2 text-sm text-pretty text-muted">Nothing here yet. The bookmark button under the video, or the B key, marks the moment that is showing.</p>
+      )}
+    </section>
+  )
+}
+
 /** Every day as a row from midnight to midnight, so that what repeats lines up. */
-export function DaysChart({ days, today, selectedDay, onPick }: Props) {
+function Chart({ days, today, selectedDay, onPick }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   useEffect(() => {
     scroller.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
   }, [selectedDay])
   return (
-    <section aria-label="All days" className="flex min-h-40 flex-1 flex-col">
-      <h2 className="mb-2 font-semibold">All days</h2>
+    <>
       <div className={COLUMNS}><span /><HourAxis every={6} /></div>
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:none]">
         <ul>
@@ -42,7 +75,7 @@ export function DaysChart({ days, today, selectedDay, onPick }: Props) {
           ))}
         </ul>
       </div>
-    </section>
+    </>
   )
 }
 

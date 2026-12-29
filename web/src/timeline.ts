@@ -15,6 +15,11 @@ export const fromPage = (page: ClipPage, hasNewer = false): Timeline => ({
   hasNewer,
 })
 
+/** Without the clip that was just deleted. */
+export function without(timeline: Timeline, id: number): Timeline {
+  return { ...timeline, clips: timeline.clips.filter((clip) => clip.id !== id) }
+}
+
 export function addOlder(timeline: Timeline, page: ClipPage): Timeline {
   return { ...timeline, clips: [...timeline.clips, ...page.clips], hasOlder: page.more }
 }

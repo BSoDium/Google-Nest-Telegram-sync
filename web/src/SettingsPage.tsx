@@ -137,7 +137,7 @@ export function SettingsPage({ server, playNext, onPlayNextChange, onBack, onCli
                   title="Keep clips"
                   description={
                     <CrossFade phase={settings.keepDays === null ? 'never' : 'deletes'}>
-                      {settings.keepDays === null ? 'This app never deletes clips.' : 'Older ones are deleted, here and on Telegram.'}
+                      {settings.keepDays === null ? 'This app never deletes clips.' : 'Older ones are deleted, here and on Telegram. Bookmarked ones are kept.'}
                     </CrossFade>
                   }
                   control={
