@@ -1,8 +1,8 @@
-import { Video, VideoOff } from 'lucide-react'
 import { useRef } from 'react'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogIcon, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { OVERLAY_TINT, SOLID_PANEL_GLASS } from '@/lib/glassLook'
 import { useSolidGlass } from '@/lib/solidGlass'
+import { CameraIcon } from './CameraIcon.tsx'
 
 interface Props {
   /** Whether to turn it on or off. Undefined while there is nothing to ask. */
@@ -21,7 +21,7 @@ export function CameraDialog({ asking, onClose, onConfirm }: Props) {
   return (
     <GlassDialog alert open={asking !== undefined} onOpenChange={(next) => !next && onClose()}>
       <GlassDialogContent {...(solid ? SOLID_PANEL_GLASS : { tint: OVERLAY_TINT })}>
-        <GlassDialogIcon>{on ? <Video /> : <VideoOff />}</GlassDialogIcon>
+        <GlassDialogIcon><CameraIcon off={!on} /></GlassDialogIcon>
         <GlassDialogTitle>{on ? 'Turn the camera on?' : 'Turn the camera off?'}</GlassDialogTitle>
         <GlassDialogDescription>
           {on ? 'It will see, hear and record whoever is there.' : 'Nothing is recorded until it is turned on again.'}

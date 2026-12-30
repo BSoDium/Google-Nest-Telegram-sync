@@ -1,4 +1,4 @@
-import { Settings2 } from 'lucide-react'
+import { Settings2, Video } from 'lucide-react'
 import { animate, motion } from 'motion/react'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { CrossFade } from '@/components/CrossFade'
@@ -42,6 +42,7 @@ const LEAVING_VEIL = 0.65
 /** Scrolled further than this, a new clip arrives out of sight. */
 const NEAR_TOP_PX = 80
 const MS_PER_DAY = 86_400_000
+const BAR_BUTTON = 'press relative flex h-(--bar-control) items-center gap-2 rounded-full px-4 text-sm font-medium'
 
 /** Lifts off the clips when they are first there. */
 const LIFTING_VEIL = <motion.div aria-hidden data-glass-skip="" initial={{ opacity: 1 }} animate={{ opacity: 0, transition: FADE_IN, transitionEnd: { display: 'none' } }} className="pointer-events-none fixed inset-0 z-20 bg-background" />
@@ -322,7 +323,12 @@ export function App() {
     <div onTransitionEnd={(event) => event.target === event.currentTarget && redrawGlass(event.currentTarget)} className="desktop-bar relative z-10 flex shrink-0 items-center justify-between gap-4">
       <div className={profile && 'appear min-w-0'}>{profile}</div>
       <GlassPill>
-        <button ref={settingsButton} type="button" data-glass-skip="" onClick={() => go('settings')} className="press relative flex h-(--bar-control) items-center gap-2 rounded-full px-4 text-sm font-medium">
+        <button type="button" data-glass-skip="" aria-pressed={live} onClick={() => go(live ? 'clips' : 'live')} className={`${BAR_BUTTON} group`}>
+          <span aria-hidden className="absolute inset-1 rounded-full bg-foreground/10 opacity-0 transition-opacity duration-(--calm) ease-(--soft) group-aria-pressed:opacity-100" />
+          <Video aria-hidden className="relative size-5" />
+          <span className="relative">Live camera</span>
+        </button>
+        <button ref={settingsButton} type="button" data-glass-skip="" onClick={() => go('settings')} className={BAR_BUTTON}>
           <Settings2 aria-hidden className="size-5" />
           Settings
         </button>

@@ -1,3 +1,4 @@
+import { PackageOpen } from 'lucide-react'
 import { memo, useEffect, useMemo, useRef, type CSSProperties, type MouseEvent } from 'react'
 import type { CameraWatch, Clip, Day, Overview } from './api.ts'
 import { ClipRow } from './ClipRow.tsx'
@@ -101,7 +102,12 @@ export function ClipList({ timeline, visits, overview, clock, selected: chosen, 
         />
       ))}
       <div ref={end} className="px-4 py-6 text-center text-sm text-muted">
-        {!hasOlder ? 'That is everything on Telegram.' : failed ? (
+        {!hasOlder ? (
+          <p className="flex items-center justify-center gap-1.5 text-xs text-foreground/45">
+            <PackageOpen aria-hidden className="size-3.5" />
+            No older clips
+          </p>
+        ) : failed ? (
           <button type="button" onClick={() => void onOlder()} className="font-medium text-foreground underline underline-offset-4">
             Could not load older clips. Try again
           </button>

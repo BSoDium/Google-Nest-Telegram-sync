@@ -1,3 +1,4 @@
+import { GripVertical } from 'lucide-react'
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { redrawGlass } from '@/lib/redrawGlass'
 import { readFeedShare, saveFeedShare } from './preferences.ts'
@@ -73,10 +74,14 @@ export function FeedDivider() {
         setHeld(false)
         settle(share)
       }}
-      // Beside the scroll bar of the clips, not over it.
-      className="group relative z-10 ml-4 flex cursor-col-resize touch-none items-center justify-center rounded-full select-none"
+      // Beside the scroll bar of the clips, not over it, and as far from the clips as from the video.
+      className="group relative z-10 mx-4 flex cursor-col-resize touch-none items-center justify-center rounded-full select-none"
     >
-      <span aria-hidden className="h-12 w-1 rounded-full bg-foreground/20 transition-[height,background-color] duration-(--quick) ease-(--soft) group-hover:h-20 group-hover:bg-foreground/45 group-data-held:h-20 group-data-held:bg-brand" />
+      {/* A line all the way down parts the two sides. The grip alone looked like it belonged to the title beside it. */}
+      <span aria-hidden className="absolute inset-y-0 w-px bg-linear-to-b from-transparent via-line via-10% to-transparent transition-colors duration-(--quick) group-hover:via-foreground/30 group-data-held:via-brand" />
+      <span aria-hidden className="relative flex h-9 w-3.5 items-center justify-center rounded-full border border-line bg-background text-muted transition-[scale,color,background-color,border-color] duration-(--quick) ease-(--soft) group-hover:scale-115 group-hover:text-foreground group-data-held:scale-115 group-data-held:border-brand-strong group-data-held:bg-brand-strong group-data-held:text-white">
+        <GripVertical className="size-3" />
+      </span>
     </div>
   )
 }
