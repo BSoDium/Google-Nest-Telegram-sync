@@ -22,11 +22,11 @@ export const CLEAR_OPTICS: GlassOptics = {
 };
 export const CLEAR_DARK = { tint: 0.7, tintColor: '#1c1c1e', borderColor: '#ffffff', borderAlpha: 0.2 };
 
-// On a card, the grey behind it would make it duller than the fields beside it.
+// On a card, the grey behind it would make it duller than the fields beside it. In a window of glass, the page beneath would even show through as text.
 export const CONTROL_GLASS: { tint: number; blur: number; optics: GlassOptics } = {
-  tint: 0.95,
+  tint: 1,
   blur: 0,
-  optics: { ...CLEAR_OPTICS, refraction: 0, dark: { ...CLEAR_DARK, tint: 0.95 } },
+  optics: { ...CLEAR_OPTICS, refraction: 0, dark: { ...CLEAR_DARK, tint: 1 } },
 };
 
 // Text lies on it, so the page behind is only a hint: bent or saturated, it shows as streaks and blobs of colour.
@@ -45,3 +45,5 @@ export const SOLID_PANEL_GLASS: typeof PANEL_GLASS = {
 
 // The kit's own tint lets text beneath a toast or a dialog run into the text on it.
 export const OVERLAY_TINT = 0.78;
+// Over a window of glass, a dialog pictures the page beneath both. That belongs to neither, so only a hint of it is left.
+export const STACKED_TINT = 0.94;

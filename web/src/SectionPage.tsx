@@ -2,6 +2,7 @@ import { ChevronLeft, X } from 'lucide-react'
 import { useIsPresent } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { GlassPill } from '@/components/GlassPill'
+import { GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { cn } from '@/lib/utils'
 
 interface Props {
@@ -10,7 +11,7 @@ interface Props {
   onBack?: () => void
   /** Fills the screen exactly instead of scrolling. What it shows takes the room there is, up to the tab bar. */
   fitted?: boolean
-  /** In a panel over the clips instead of filling the screen. */
+  /** In a window over the clips instead of filling the screen. */
   panel?: boolean
   children: ReactNode
 }
@@ -35,15 +36,15 @@ export function SectionPage({ title, onBack, fitted = false, panel = false, chil
 
   if (panel) {
     return (
-      <main ref={scroller} aria-label={title} className="max-h-[inherit] overflow-y-auto overscroll-contain rounded-[inherit] p-6">
-        <header className="flex items-center justify-between pb-5">
-          <h1 ref={heading} className="px-4 text-2xl font-semibold">{title}</h1>
-          <button ref={back} type="button" aria-label={`Close ${title.toLowerCase()}`} onClick={onBack} className="press flex size-10 items-center justify-center rounded-full bg-foreground/8 hover:bg-foreground/12">
-            <X aria-hidden className="size-5" />
+      <>
+        <header className="flex shrink-0 items-center justify-between py-4 pr-4 pl-9">
+          <GlassDialogTitle ref={heading}>{title}</GlassDialogTitle>
+          <button ref={back} type="button" aria-label={`Close ${title.toLowerCase()}`} onClick={onBack} className="press flex size-9 items-center justify-center rounded-full bg-foreground/8 hover:bg-foreground/12">
+            <X aria-hidden className="size-4.5" />
           </button>
         </header>
-        {children}
-      </main>
+        <main ref={scroller} aria-label={title} className="min-h-0 overflow-y-auto overscroll-contain px-5 pb-5 [scrollbar-width:none]">{children}</main>
+      </>
     )
   }
 

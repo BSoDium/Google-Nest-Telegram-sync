@@ -12,6 +12,7 @@ import { getGlassEngine } from '@/components/liquid-glass/engine'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { chooseGlassLook, testGlassSpeed, useGlassState } from '@/lib/solidGlass'
 import { useRequestedValue } from '@/lib/useRequestedValue'
+import { cn } from '@/lib/utils'
 import { changeSettings, clearCache, type Quality, type SettingChanges, type Settings } from './api.ts'
 import { DeleteDialog, type Deletion } from './DeleteDialog.tsx'
 import { SectionPage } from './SectionPage.tsx'
@@ -126,7 +127,7 @@ export function SettingsPage({ server, playNext, onPlayNextChange, onBack, panel
   // It deletes bookmarked clips too, which this app would have kept.
   const telegramEndsBookmarks = telegramDays !== null && !telegramIsShorter
 
-  const wide = panel ? 'col-span-2' : undefined
+  const placed = (inPanel: string) => panel && inPanel
 
   return (
     <SectionPage title="Settings" onBack={onBack} panel={panel}>
@@ -138,9 +139,9 @@ export function SettingsPage({ server, playNext, onPlayNextChange, onBack, panel
             </div>
           </Reveal>
 
-          {/* Side by side in the panel, where the storage moves up beside the clips. */}
-          <div className={panel ? 'grid grid-flow-row-dense grid-cols-2 gap-6 [&_section]:flex [&_section]:h-full [&_section]:flex-col [&_section>div]:grow' : 'flex flex-col gap-6'}>
-            <div aria-busy={!known} inert={!known} className="settings-values">
+          {/* Side by side in the window: the clips, and beside them the storage with the playback below. */}
+          <div className={panel ? 'grid grid-cols-2 gap-x-5 gap-y-4 [&_section]:flex [&_section]:h-full [&_section]:flex-col [&_section>div]:grow [&_section>div]:bg-neutral-200/50 dark:[&_section>div]:bg-neutral-600/25' : 'flex flex-col gap-6'}>
+            <div aria-busy={!known} inert={!known} className={cn('settings-values', placed('row-span-2'))}>
                 <Group title="Clips">
                   <Row
                     title="Keep clips"
@@ -188,7 +189,7 @@ export function SettingsPage({ server, playNext, onPlayNextChange, onBack, panel
                 </Group>
             </div>
 
-            <div className={wide}>
+            <div className={cn(placed('col-start-2 row-start-2'))}>
               <Group title="Playback on this device">
                 <Row
                   title="Autoplay"
@@ -197,7 +198,7 @@ export function SettingsPage({ server, playNext, onPlayNextChange, onBack, panel
                 />
               </Group>
             </div>
-            <div aria-busy={!known} inert={!known} className="settings-values">
+            <div aria-busy={!known} inert={!known} className={cn('settings-values', placed('col-start-2 row-start-1'))}>
                 <Group title="Storage on the server">
                   <Row
                     title="Space for recent clips"
@@ -233,7 +234,7 @@ export function SettingsPage({ server, playNext, onPlayNextChange, onBack, panel
             </div>
 
             {getGlassEngine() && (
-              <div className={wide}>
+              <div className={cn(placed('col-span-2'))}>
                 <Group title="Appearance">
                   <GlassLookRow {...glass} onChoose={chooseGlassLook} onTest={() => void testGlassSpeed()} />
                 </Group>
