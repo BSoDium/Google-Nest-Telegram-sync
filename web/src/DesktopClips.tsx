@@ -45,7 +45,7 @@ export function DesktopClips({ bar, player, live, onAir, onLive, list, overview,
         {list}
         <FeedDivider />
         {/* As wide as the page, so that the buttons under the video have room to swell. */}
-        <div className="-mr-4 flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto pr-4 [scrollbar-width:none]">
+        <div className="-mr-4 flex min-h-0 min-w-0 flex-col gap-4 overflow-x-hidden overflow-y-auto pr-4 [scrollbar-width:none]">
           <div className="grid shrink-0">
             {/* Only hidden, so that the clip is still where it was. */}
             <div data-away={live ? '' : undefined} onTransitionEnd={(event) => event.target === event.currentTarget && redrawGlass(event.currentTarget)} className="feed">{player}</div>

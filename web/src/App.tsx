@@ -13,6 +13,7 @@ import { useStableCallback } from '@/lib/useStableCallback'
 import { deleteClips, type Clip } from './api.ts'
 import { ClipFacts } from './ClipFacts.tsx'
 import { ClipList } from './ClipList.tsx'
+import { ClipScrollBar } from './ClipScrollBar.tsx'
 import { CoverPage, CoverPanel } from './CoverPage.tsx'
 import { DesktopClips } from './DesktopClips.tsx'
 import { DeleteClipDialog } from './DeleteDialog.tsx'
@@ -93,6 +94,8 @@ export function App() {
   // Fades the list by covering it: the glass above keeps a picture of the list, which would be a faded one.
   const veil = useRef<HTMLDivElement>(null)
   const jumps = useRef(0)
+  /** The clip is only chosen to keep it, so the list doesn't go to it. */
+  const stays = useRef(false)
   const settingsButton = useRef<HTMLButtonElement>(null)
   const wasPanel = useRef(false)
   const [onAir, setOnAir] = useState(false)
@@ -103,11 +106,17 @@ export function App() {
   const clips = timeline?.clips ?? []
   const visits = useMemo(() => groupVisits(timeline?.clips ?? []), [timeline])
   const selection = useSelection(visits, deleting !== undefined)
+  /** The last one that was in the list, which may since have gone to another day. */
+  const known = useRef<Visit>(undefined)
   const position = chosen ? visits.findIndex(({ parts }) => parts.some(({ clip }) => clip.id === chosen.id)) : 0
   // The list has the longer version of a clip that grew, but swapping it in would interrupt playback.
   const shown = chosen ?? visits[0]?.parts[0].clip
   const listed: Visit | undefined = visits[position]
-  const shownVisit = useMemo(() => shown && toVisit(listed ? clipsOf(listed).map((clip) => (clip.id === shown.id ? shown : clip)) : [shown]), [listed, shown])
+  const shownVisit = useMemo(() => {
+    const visit = listed ?? (known.current?.id === shown?.visit ? known.current : undefined)
+    known.current = visit
+    return shown && toVisit(visit ? clipsOf(visit).map((clip) => (clip.id === shown.id ? shown : clip)) : [shown])
+  }, [listed, shown])
 
   const play = useStableCallback((clip: Clip, position?: number, paused = false) => {
     if (live) go('clips')
@@ -126,6 +135,7 @@ export function App() {
 
   // After rendering, since the chosen clip may be on a page that was only just added.
   useLayoutEffect(() => {
+    if (stays.current) return void (stays.current = false)
     const row = chosen && document.getElementById(`clip-${chosen.visit}`)?.closest('li')
     if (row && scroller.current) bringIntoView(row, scroller.current)
   }, [chosen])
@@ -219,6 +229,23 @@ export function App() {
     if (!loaded) return
     setChosen(undefined)
     scroller.current?.scrollTo({ top: 0 })
+  }
+
+  /** Only the list goes there. What is watched beside it stays. */
+  const scrollToDay = async (day: string) => {
+    const jump = ++jumps.current
+    if (!chosen && shown) {
+      stays.current = true
+      setChosen(shown)
+      setWaits(shown.id)
+    }
+    const loaded = await goToDay(day, day === overview?.days[0]?.date)
+    if (jump !== jumps.current) return
+    if (loaded) scroller.current?.scrollTo({ top: 0 })
+    if (veil.current) animate(veil.current, { opacity: loaded ? [1, 0] : 0 }, FADE_IN)
+  }
+  const veilList = (away: boolean) => {
+    if (veil.current) animate(veil.current, { opacity: away ? LEAVING_VEIL : 0 }, FADE_OUT)
   }
 
   const goToNewest = () => {
@@ -324,8 +351,9 @@ export function App() {
       <div className={profile && 'appear min-w-0'}>{profile}</div>
       <div className="flex gap-3">
         <GlassPill>
-          <button type="button" data-glass-skip="" aria-pressed={live} onClick={() => go(live ? 'clips' : 'live')} className={`${BAR_BUTTON} group`}>
-            <span aria-hidden className="absolute inset-1 rounded-full bg-foreground/10 opacity-0 transition-opacity duration-(--calm) ease-(--soft) group-aria-pressed:opacity-100" />
+          <button type="button" data-glass-skip="" aria-pressed={live} onClick={() => go(live ? 'clips' : 'live')} className={`${BAR_BUTTON} group transition-colors duration-(--calm) aria-pressed:text-background`}>
+            {/* All of the pill, so that the button itself is on. */}
+            <span aria-hidden className="absolute inset-0 rounded-full bg-foreground opacity-0 transition-opacity duration-(--calm) ease-(--soft) group-aria-pressed:opacity-100" />
             <Video aria-hidden className="relative size-5" />
             <span className="relative">Live camera</span>
           </button>
@@ -449,8 +477,9 @@ export function App() {
             list={
               // Its own stack, below the bar and the menu that grows out of it.
               <div className="relative isolate -mx-4 -mt-3 min-h-0 flex-1">
-                <div ref={scroller} data-scroller className="h-full overflow-y-auto">{list}</div>
+                <div ref={scroller} data-scroller className="h-full overflow-y-auto [scrollbar-width:none]">{list}</div>
                 {listVeil}
+                <ClipScrollBar scroller={scroller} timeline={timeline} visits={visits} overview={overview} clock={clock} onGoToDay={scrollToDay} onAway={veilList} />
                 {selectionBar && <div data-glass-skip="" className="pointer-events-none absolute inset-x-4 bottom-1 z-30 flex justify-center *:pointer-events-auto">{selectionBar}</div>}
                 {/* A day that is pushed out fades away instead of being cut off. */}
                 <div aria-hidden data-glass-skip="" className="pointer-events-none absolute inset-x-0 top-0 z-30 h-3 bg-linear-to-b from-background to-transparent" />

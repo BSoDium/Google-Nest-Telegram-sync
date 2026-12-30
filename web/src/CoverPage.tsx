@@ -56,7 +56,8 @@ export function CoverPanel({ open, onClose, children }: PanelProps) {
           </DialogContent>
         </>
       ) : (
-        <GlassDialogContent {...WINDOW_GLASS} className={cn(WINDOW, 'gap-0! p-0!')}>{contents}</GlassDialogContent>
+        // Not left out of the picture that glass takes of the page, as the kit would have it: glass inside it would show the clips beneath instead.
+        <GlassDialogContent {...WINDOW_GLASS} data-glass-skip={undefined} className={cn(WINDOW, 'gap-0! p-0!')}>{contents}</GlassDialogContent>
       )}
     </GlassDialog>
   )
