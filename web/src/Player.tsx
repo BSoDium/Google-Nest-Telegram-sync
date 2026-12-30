@@ -8,7 +8,8 @@ import { useStableCallback } from '@/lib/useStableCallback'
 import { thumbnailUrl, videoUrl, visitVideoUrl, type Clip } from './api.ts'
 import { ClipActions, markLabel } from './ClipActions.tsx'
 import { FADE_IN, FADE_OUT } from './motion.ts'
-import { downloadVideo, shareVideo } from './shareVideo.ts'
+import { PartsDialog } from './PartsDialog.tsx'
+import { clipFileName, downloadVideo, shareVideo } from './shareVideo.ts'
 import { dayLabel, type Clock } from './time.ts'
 import { partAt, type Visit } from './visits.ts'
 import { useLandscapeFullScreen } from './useLandscapeFullScreen.ts'
@@ -56,6 +57,8 @@ interface Props {
 export function Player({ clip, visit, clock, autoPlay, moment, bookmarksOf, onBookmark, onJump, onShowBookmarks, onSelect, onAllSeen, onDelete, covered, archiveConnected, onNewer, onOlder, onEnded, facts }: Props) {
   const video = useRef<HTMLVideoElement>(null)
   const frame = useRef<HTMLDivElement>(null)
+  /** The visit whose parts are listed. */
+  const [listed, setListed] = useState<Visit>()
   const [failedUrl, setFailedUrl] = useState<string>()
   const url = videoUrl(clip)
   const bookmarks = bookmarksOf(clip.id)
@@ -89,7 +92,7 @@ export function Player({ clip, visit, clock, autoPlay, moment, bookmarksOf, onBo
 
   const file = {
     url: visit.parts.length > 1 ? visitVideoUrl(visit.id) : url,
-    name: `${clock.dayOf(visit.startedAt)} ${clock.timeWithSeconds(visit.startedAt).replaceAll(':', '.')}.mp4`,
+    name: clipFileName(visit.startedAt, clock),
     size: visit.parts.reduce((sum, part) => sum + part.clip.size, 0),
     joined: visit.parts.length > 1,
   }
@@ -200,7 +203,16 @@ export function Player({ clip, visit, clock, autoPlay, moment, bookmarksOf, onBo
           </CrossFade>
         </div>
         {facts}
-        <ClipActions onShare={() => void shareVideo(file)} onDownload={() => void downloadVideo(file)} marked={mark !== undefined} onMark={toggleMark} onShowBookmarks={onShowBookmarks} onSelect={onSelect} onAllSeen={onAllSeen} onDelete={archiveConnected ? onDelete : undefined} onOlder={onOlder} onNewer={onNewer} />
+        <ClipActions onShare={() => void shareVideo(file)} onDownload={() => void downloadVideo(file)} onShowParts={visit.parts.length > 1 ? () => setListed(visit) : undefined} marked={mark !== undefined} onMark={toggleMark} onShowBookmarks={onShowBookmarks} onSelect={onSelect} onAllSeen={onAllSeen} onDelete={archiveConnected ? onDelete : undefined} onOlder={onOlder} onNewer={onNewer} />
+        <PartsDialog
+          visit={listed}
+          clock={clock}
+          onClose={() => setListed(undefined)}
+          onPlay={(part) => {
+            setListed(undefined)
+            onJump(part, 0, false)
+          }}
+        />
       </div>
     </div>
   )
