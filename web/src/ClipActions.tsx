@@ -1,4 +1,4 @@
-import { Bookmark, BookmarkCheck, CheckCheck, ChevronDown, ChevronUp, CircleCheck, Download, Ellipsis, Share2, Trash2 } from 'lucide-react'
+import { Bookmark, BookmarkCheck, CheckCheck, ChevronDown, ChevronUp, CircleCheck, Download, Ellipsis, ListVideo, Share2, Trash2 } from 'lucide-react'
 import { Menu } from '@ui-sdk/react/menu'
 import { useState, type ReactNode } from 'react'
 import { canShareVideos } from './shareVideo.ts'
@@ -14,6 +14,8 @@ const SOLID_MENU = 'origin-top-right transition-[opacity,scale] duration-(--quic
 interface Props {
   onShare: () => void
   onDownload: () => void
+  /** Undefined for a clip that is one video. */
+  onShowParts: (() => void) | undefined
   /** The moment that is showing has a bookmark. */
   marked: boolean
   onMark: () => void
@@ -29,7 +31,7 @@ interface Props {
 
 export const markLabel = (marked: boolean) => (marked ? 'Remove bookmark' : 'Bookmark this moment')
 
-export function ClipActions({ onShare, onDownload, marked, onMark, onShowBookmarks, onSelect, onAllSeen, onOlder, onNewer, onDelete }: Props) {
+export function ClipActions({ onShare, onDownload, onShowParts, marked, onMark, onShowBookmarks, onSelect, onAllSeen, onOlder, onNewer, onDelete }: Props) {
   const solid = useSolidGlass()
   // The menu lines up with all of the buttons, not only with the one that opens it.
   const [bar, setBar] = useState<HTMLDivElement | null>(null)
@@ -47,6 +49,7 @@ export function ClipActions({ onShare, onDownload, marked, onMark, onShowBookmar
     <GlassDropdownMenuSeparator key="line" />,
     canShareVideos && <GlassDropdownMenuItem key="share" onSelect={onShare}><Share2 aria-hidden />Share</GlassDropdownMenuItem>,
     <GlassDropdownMenuItem key="download" onSelect={onDownload}><Download aria-hidden />Download</GlassDropdownMenuItem>,
+    onShowParts && <GlassDropdownMenuItem key="parts" onSelect={onShowParts}><ListVideo aria-hidden />Show parts</GlassDropdownMenuItem>,
     <GlassDropdownMenuItem key="delete" destructive disabled={!onDelete} onSelect={onDelete} className="data-disabled:opacity-40"><Trash2 aria-hidden />Delete clip</GlassDropdownMenuItem>,
   ]
 

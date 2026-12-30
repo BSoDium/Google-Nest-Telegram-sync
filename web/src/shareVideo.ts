@@ -1,5 +1,6 @@
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { sizeLabel } from './format.ts'
+import type { Clock } from './time.ts'
 
 const TYPE = 'video/mp4'
 /** What browsers take at most for their share sheet. */
@@ -16,6 +17,8 @@ export interface VideoFile {
   /** The server makes it out of several clips, which takes a while. */
   joined: boolean
 }
+
+export const clipFileName = (startedAt: number, clock: Clock) => `${clock.dayOf(startedAt)} ${clock.timeWithSeconds(startedAt).replaceAll(':', '.')}.mp4`
 
 /** Whether this browser can hand a video to other apps. */
 export const canShareVideos = navigator.canShare?.({ files: [new File([], 'clip.mp4', { type: TYPE })] }) ?? false
