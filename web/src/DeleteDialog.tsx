@@ -2,7 +2,6 @@ import { Trash2 } from 'lucide-react'
 import { useRef, type ReactNode } from 'react'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogIcon, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassSlideToConfirm } from '@/components/liquid-glass/glass-slide-to-confirm'
-import { hapticTick } from '@/lib/haptics'
 import { OVERLAY_TINT, SOLID_PANEL_GLASS } from '@/lib/glassLook'
 import { useSolidGlass } from '@/lib/solidGlass'
 import { clipCount, keepLabel } from './format.ts'
@@ -30,9 +29,7 @@ interface QuestionProps {
 function DeleteQuestion({ open, title, description, keep, onClose, onConfirm }: QuestionProps) {
   const solid = useSolidGlass()
   const confirm = async () => {
-    hapticTick()
     await onConfirm()
-    hapticTick()
     setTimeout(onClose, CLOSE_AFTER_MS)
   }
   return (

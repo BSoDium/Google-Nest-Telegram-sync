@@ -2,7 +2,6 @@ import { Video, VideoOff } from 'lucide-react'
 import { useRef } from 'react'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogIcon, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { OVERLAY_TINT, SOLID_PANEL_GLASS } from '@/lib/glassLook'
-import { hapticTick } from '@/lib/haptics'
 import { useSolidGlass } from '@/lib/solidGlass'
 
 interface Props {
@@ -19,10 +18,6 @@ export function CameraDialog({ asking, onClose, onConfirm }: Props) {
   const last = useRef(true)
   if (asking !== undefined) last.current = asking
   const on = last.current
-  const confirm = () => {
-    hapticTick()
-    onConfirm(on)
-  }
   return (
     <GlassDialog alert open={asking !== undefined} onOpenChange={(next) => !next && onClose()}>
       <GlassDialogContent {...(solid ? SOLID_PANEL_GLASS : { tint: OVERLAY_TINT })}>
@@ -34,7 +29,7 @@ export function CameraDialog({ asking, onClose, onConfirm }: Props) {
         </GlassDialogDescription>
         <GlassDialogFooter>
           <GlassDialogClose>Cancel</GlassDialogClose>
-          <GlassDialogClose variant="solid" onClick={confirm}>{on ? 'Turn on' : 'Turn off'}</GlassDialogClose>
+          <GlassDialogClose variant="solid" onClick={() => onConfirm(on)}>{on ? 'Turn on' : 'Turn off'}</GlassDialogClose>
         </GlassDialogFooter>
       </GlassDialogContent>
     </GlassDialog>

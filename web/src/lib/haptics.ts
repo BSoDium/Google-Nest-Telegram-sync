@@ -5,6 +5,9 @@ const TICK_MS = 10;
  * A short tick under the finger. Does nothing where the browser can't vibrate:
  * Safari and Firefox lack the API, and a computer has no motor. Browsers also
  * ignore it before the first tap on a page.
+ *
+ * Only for the tab bar, switches and the profile button. Ticks on other controls
+ * were too much.
  */
 export function hapticTick(): void {
   if (typeof navigator.vibrate === 'function') navigator.vibrate(TICK_MS);
