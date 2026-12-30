@@ -32,7 +32,7 @@ export function useMe(): Me | undefined {
 function Avatar({ user, large }: { user: User; large: boolean }) {
   const [failed, setFailed] = useState(false)
   return (
-    <span className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand-strong font-semibold text-white ${large ? 'size-13' : 'size-10 text-sm'}`}>
+    <span className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand-strong font-semibold text-white ${large ? 'size-13' : 'size-[calc(var(--bar-control)-0.5rem)] text-sm'}`}>
       {user.pictureUrl && !failed ? (
         <img src={user.pictureUrl} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="size-full object-cover" />
       ) : (
@@ -85,12 +85,12 @@ export function ProfileMenu({ me, floating }: { me: Me; floating: boolean }) {
       triggerLabel={`${user.name}: account and status`}
       className={`flex max-w-[calc(100vw-2rem)] ${floating ? 'w-76' : 'w-80'} flex-col gap-4 p-4 text-[15px]`}
       pill={
-        <span className={`flex min-w-0 items-center gap-2.5 ${floating ? 'h-[62px] px-[5px]' : 'h-12 px-1 pr-5'}`}>
+        <span className={`flex min-w-0 items-center gap-2.5 ${floating ? 'h-[62px] px-[5px]' : 'h-(--bar-control) px-1 pr-5'}`}>
           <Avatar key={user.pictureUrl} user={user} large={floating} />
           {!floating && (
             <span className="min-w-0 text-left leading-tight">
               <span className="block truncate text-sm font-medium">{user.name}</span>
-              {subtitle && <span className="block truncate text-xs text-muted">{subtitle}</span>}
+              {subtitle && <span className="block h-4 w-max max-w-full truncate text-xs text-muted transition-[width,height,opacity] duration-(--calm) ease-(--soft) [interpolate-size:allow-keywords] overlay:h-0 overlay:w-0 overlay:opacity-0">{subtitle}</span>}
             </span>
           )}
         </span>

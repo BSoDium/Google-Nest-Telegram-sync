@@ -51,6 +51,8 @@ tailscale serve --bg 4757
 > [!WARNING]
 > Only use Tailscale Serve. Clips relies on it to know who is asking, so anyone who reaches the port another way could get in. Don't use Tailscale Funnel, and don't open the port on your network.
 
+On a computer, Chrome and Edge can install it from the address bar. The arrow in the installed app's title bar moves the app's own buttons up beside the window buttons.
+
 How long clips are kept, their quality and the size of the video cache are in the app's settings.
 
 With one camera, live view works right away. With several, follow [this guide](docs/live-view.md).

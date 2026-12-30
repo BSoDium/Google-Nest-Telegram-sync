@@ -62,7 +62,7 @@ function Panel({ label, onClose, children }: Pick<PanelProps, 'label' | 'onClose
     return () => window.removeEventListener('keydown', onKeyDown, { capture: true })
   }, [onClose])
   return (
-    <div inert={!present} className="fixed inset-0 z-30 flex items-center justify-center p-8">
+    <div inert={!present} className="fixed inset-0 z-30 flex items-center justify-center p-(--around) [--around:max(2rem,calc(var(--page-top)+0.5rem))]">
       <motion.div aria-hidden variants={SCRIM} initial="closed" animate="open" exit="closed" onClick={onClose} className="absolute inset-0 bg-black/40 dark:bg-black/60" />
       <motion.div
         ref={panel}
@@ -75,7 +75,7 @@ function Panel({ label, onClose, children }: Pick<PanelProps, 'label' | 'onClose
         animate="open"
         exit="closed"
         onAnimationComplete={() => redrawGlass(panel.current)}
-        className="relative max-h-[calc(100dvh-4rem)] w-full max-w-4xl overflow-clip rounded-4xl border border-line bg-background shadow-2xl"
+        className="relative max-h-[calc(100dvh-2*var(--around))] [app-region:no-drag] w-full max-w-4xl overflow-clip rounded-4xl border border-line bg-background shadow-2xl"
       >
         {children}
       </motion.div>

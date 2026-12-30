@@ -4,6 +4,7 @@ import { Dialog } from 'radix-ui';
 import { GlassPill } from '@/components/GlassPill';
 import { rubberBand } from '@/components/liquid-glass/engine';
 import { hapticTick } from '@/lib/haptics';
+import { roomToButtons, titleBarArea } from '@/lib/titleBar';
 import { useElementSize } from '@/lib/useElementSize';
 import { cn } from '@/lib/utils';
 
@@ -148,8 +149,10 @@ export function GlassMorph({ triggerLabel, pill, align, side = 'down', placement
     const room = align === 'start' ? box.left : window.innerWidth - box.right;
     const outwards = align === 'start' ? -1 : 1;
     const roomBehind = side === 'down' ? box.top : window.innerHeight - box.bottom;
+    // Beside the window buttons it drifts away from them instead: stopping at them would give away an edge that can't be seen.
+    const blocked = roomToButtons(titleBarArea(), box, align === 'start' ? 'left' : 'right') < DRIFT_PX.x + VIEWPORT_MARGIN_PX;
     drift.current = {
-      x: outwards * Math.min(DRIFT_PX.x, Math.max(0, room - VIEWPORT_MARGIN_PX)),
+      x: blocked ? -outwards * DRIFT_PX.x : outwards * Math.min(DRIFT_PX.x, Math.max(0, room - VIEWPORT_MARGIN_PX)),
       y: away * Math.min(DRIFT_PX.y, Math.max(0, roomBehind - VIEWPORT_MARGIN_PX)),
     };
     animate(thrown, 0, { ...THROW_SPRING, velocity: -away * THROW_SPRING.velocity });
