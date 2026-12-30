@@ -24,6 +24,18 @@ export interface Visit {
 
 export const clipsOf = (visit: Visit) => visit.parts.map(({ clip }) => clip)
 
+// By their first clip.
+const grouped = new WeakMap<Clip, Visit>()
+
+/** The visit that was made of the same clips before, if there is one, so that its row isn't rendered again. */
+function visitOf(clips: Clip[]): Visit {
+  const known = grouped.get(clips[0])
+  if (known?.parts.length === clips.length && known.parts.every(({ clip }, index) => clip === clips[index])) return known
+  const visit = toVisit(clips)
+  grouped.set(clips[0], visit)
+  return visit
+}
+
 /** `clips` are newest first, and so are the visits. */
 export function groupVisits(clips: Clip[]): Visit[] {
   const groups = new Map<number, Clip[]>()
@@ -32,7 +44,7 @@ export function groupVisits(clips: Clip[]): Visit[] {
     if (group) group.push(clip)
     else groups.set(clip.visit, [clip])
   }
-  return [...groups.values()].map((group) => toVisit(group.reverse())).sort((a, b) => b.startedAt - a.startedAt || b.id - a.id)
+  return [...groups.values()].map((group) => visitOf(group.reverse())).sort((a, b) => b.startedAt - a.startedAt || b.id - a.id)
 }
 
 /** `clips` are oldest first. */

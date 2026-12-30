@@ -154,6 +154,18 @@
   grid-template-columns: repeat(auto-fill, minmax(clamp(10.5rem, 9vw, 15rem), 1fr));
 }
 
+/* A day that is out of sight costs nothing while the list scrolls, however many there are. Until it was seen, its height is a guess: its header, and a row for each clip. */
+.day {
+  /* Its box is empty while it is out of sight, and a column would squeeze that to nothing. */
+  flex-shrink: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto calc(5rem + var(--clips) * 5.53rem);
+  /* Tiles stand about four to a row. */
+  &:has(> .clip-tiles) {
+    contain-intrinsic-size: auto calc(9rem + round(up, var(--clips) / 4, 1) * 9rem);
+  }
+}
+
 .clip-tile {
   content-visibility: auto;
   contain-intrinsic-size: auto 9rem;
