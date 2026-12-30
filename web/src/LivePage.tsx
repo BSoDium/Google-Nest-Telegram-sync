@@ -1,4 +1,4 @@
-import { KeyRound, Maximize, Power, TriangleAlert, Unplug, VideoOff, Volume2, VolumeX, WifiOff } from 'lucide-react'
+import { KeyRound, Maximize, Mic, Power, TriangleAlert, Unplug, VideoOff, Volume2, VolumeX, WifiOff } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CrossFade } from '@/components/CrossFade'
@@ -14,6 +14,7 @@ import { SectionPage } from './SectionPage.tsx'
 import { useCameraSwitch } from './useCameraSwitch.ts'
 import { useLandscapeFullScreen } from './useLandscapeFullScreen.ts'
 import { useLiveView } from './useLiveView.ts'
+import { useTalk } from './useTalk.ts'
 
 interface Notice {
   icon: ReactNode
@@ -59,7 +60,8 @@ interface LiveViewProps {
 /** The live picture with what is known about it below. Whatever happens, it keeps its place: waiting and problems are shown where the picture would be. */
 export function LiveView({ facts, onAirChange }: LiveViewProps) {
   const video = useRef<HTMLVideoElement>(null)
-  const { state, start, halt } = useLiveView(video)
+  const { state, start, halt, send } = useLiveView(video)
+  const { talk, start: startTalking, stop: stopTalking } = useTalk(state, send)
   const { camera, turning, warming, turn } = useCameraSwitch(state, start, halt)
   /** What is being asked about: on or off. */
   const [asking, setAsking] = useState<boolean>()
@@ -70,6 +72,13 @@ export function LiveView({ facts, onAirChange }: LiveViewProps) {
   const problem = state.phase !== 'playing' && !warming ? state.problem : undefined
   const notice = problem && noticeFor(problem, camera)
   const [resolution, setResolution] = useState<string>()
+
+  const onTalk = () => {
+    if (talk !== 'off') return stopTalking()
+    // To hear the answer.
+    setMuted(false)
+    void startTalking()
+  }
 
   useEffect(() => {
     onAirChange?.(playing)
@@ -98,12 +107,12 @@ export function LiveView({ facts, onAirChange }: LiveViewProps) {
             <p className="truncate text-lg font-semibold lg:text-xl">{playing ? state.camera : 'Live view'}</p>
             <p className="flex items-center gap-1.5 text-sm text-muted">
               {playing && !onAirChange && <span aria-hidden className="size-2 rounded-full bg-tally" />}
-              {turning === false ? 'Turning off…' : playing ? (onAirChange ? 'Happening now' : 'Live') : problem ? 'Not connected' : 'Connecting'}
+              {turning === false ? 'Turning off…' : talk === 'on' ? 'Talking' : playing ? (onAirChange ? 'Happening now' : 'Live') : problem ? 'Not connected' : 'Connecting'}
             </p>
           </CrossFade>
         </div>
         {facts && <FactList facts={[...facts, ['Resolution', (playing && resolution) || '–']]} />}
-        <LiveActions muted={muted} disabled={!playing} onMutedChange={setMuted} onFillScreen={() => fillScreen(video.current)} camera={camera} turning={turning !== undefined} onTurn={setAsking} />
+        <LiveActions muted={muted} disabled={!playing} onMutedChange={setMuted} onFillScreen={() => fillScreen(video.current)} camera={camera} turning={turning !== undefined} onTurn={setAsking} canTalk={!playing || state.canTalk} talk={talk} onTalk={onTalk} />
       </div>
       <CameraDialog asking={asking} onClose={() => setAsking(undefined)} onConfirm={(on) => void turn(on)} />
     </div>
@@ -177,13 +186,19 @@ interface LiveActionsProps {
   turning: boolean
   /** Asks before it does anything. */
   onTurn: (on: boolean) => void
+  canTalk: boolean
+  talk: 'off' | 'starting' | 'on'
+  onTalk: () => void
 }
 
-function LiveActions({ muted, disabled, onMutedChange, onFillScreen, camera, turning, onTurn }: LiveActionsProps) {
+function LiveActions({ muted, disabled, onMutedChange, onFillScreen, camera, turning, onTurn, canTalk, talk, onTalk }: LiveActionsProps) {
   const solid = useSolidGlass()
   const soundLabel = muted ? 'Turn sound on' : 'Turn sound off'
   const sound = { 'aria-label': soundLabel, title: soundLabel, disabled, onClick: () => onMutedChange(!muted) }
   const screen = { 'aria-label': 'Full screen', title: 'Full screen', disabled, onClick: onFillScreen }
+  const talkLabel = talk === 'off' ? 'Talk' : 'Stop talking'
+  const talking = canTalk && { 'aria-label': talkLabel, title: talkLabel, 'aria-busy': talk === 'starting', disabled, onClick: onTalk }
+  const talkIcon = <span className={cn('flex size-8 items-center justify-center rounded-full transition-colors duration-(--quick)', talk !== 'off' && 'bg-brand-strong text-white', talk === 'starting' && 'animate-pulse')}><Mic aria-hidden className="size-4.5" /></span>
   const on = camera.state === 'on'
   const powerLabel = on ? 'Turn the camera off' : 'Turn the camera on'
   const power = camera.canSwitch && { 'aria-label': powerLabel, title: powerLabel, disabled: turning || (!on && camera.state !== 'off'), onClick: () => onTurn(!on) }
@@ -194,6 +209,7 @@ function LiveActions({ muted, disabled, onMutedChange, onFillScreen, camera, tur
     return (
       <div role="group" aria-label="Live view" className={SOLID_BAR}>
         {power && <button type="button" {...power} className={SOLID_ITEM}>{powerIcon}</button>}
+        {talking && <button type="button" {...talking} className={SOLID_ITEM}>{talkIcon}</button>}
         <button type="button" {...sound} className={SOLID_ITEM}>{soundIcon}</button>
         <button type="button" {...screen} className={SOLID_ITEM}>{screenIcon}</button>
       </div>
@@ -202,6 +218,7 @@ function LiveActions({ muted, disabled, onMutedChange, onFillScreen, camera, tur
   return (
     <GlassButtonGroup size="lg" aria-label="Live view">
       {power && <GlassButtonGroupItem {...power} className="w-11 px-0!">{powerIcon}</GlassButtonGroupItem>}
+      {talking && <GlassButtonGroupItem {...talking} className="w-11 px-0!">{talkIcon}</GlassButtonGroupItem>}
       <GlassButtonGroupItem {...sound} className="w-11 px-0! [&_svg]:size-5!">{soundIcon}</GlassButtonGroupItem>
       <GlassButtonGroupItem {...screen} className="w-11 px-0!">{screenIcon}</GlassButtonGroupItem>
     </GlassButtonGroup>

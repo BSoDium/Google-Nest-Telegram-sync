@@ -231,7 +231,9 @@ async function postLive<T>(path: string, body: object, { signal, keepalive }: { 
   throw new LiveError(reason ?? 'failed')
 }
 
-export const startLive = (offer: string, signal: AbortSignal) => postLive<LiveSession & { camera: string; answer: string }>('/api/live', { offer }, { signal })
+export const startLive = (offer: string, signal: AbortSignal) => postLive<LiveSession & { camera: string; answer: string; canTalk: boolean }>('/api/live', { offer }, { signal })
 export const extendLive = (session: string) => postLive<LiveSession>('/api/live/extend', { session })
+/** The camera plays what the live view sends while this is on. */
+export const talkLive = (session: string, on: boolean) => postLive<object>('/api/live/talk', { session, on })
 /** Also sent when the app is closed, which `keepalive` lets it outlive. */
 export const stopLive = (session: string) => postLive<object>('/api/live/stop', { session }, { keepalive: true })

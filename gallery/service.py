@@ -5,6 +5,7 @@ from typing import Optional, Sequence
 from aiohttp import web
 
 from gallery.camera_switch import CameraSwitch
+from gallery.home_live_view import HomeLiveView
 from gallery.library import Library
 from gallery.live_view import Credentials, LiveView
 from gallery.server import create_app
@@ -101,8 +102,11 @@ async def _start_gallery(bot_token: str, channel_id: str, timezone: str, cameras
     library = Library(DATA_DIR, timezone, Settings(cache_gb=CACHE_GB), archive)
     credentials = Credentials.from_environment()
     live = LiveView(credentials) if credentials else None
+    switch = None
     # Live view shows one camera, and with several nothing says which of these it is.
-    switch = CameraSwitch(cameras[0], library) if len(cameras) == 1 else None
+    if len(cameras) == 1:
+        live = HomeLiveView(cameras[0], live)
+        switch = CameraSwitch(cameras[0], library)
     runner = web.AppRunner(create_app(library, logins, WEB_DIR, live, switch), access_log=None)
     await runner.setup()
     await _listen(runner)

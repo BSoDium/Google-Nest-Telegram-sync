@@ -3,6 +3,7 @@ from typing import Callable, Optional, TypeVar
 
 import requests
 from camera_state import read_camera_state, switch_camera
+from camera_stream import end_stream, extend_stream, open_stream, set_talking
 from nest_api import NestDoorbellDevice
 
 from tools import logger
@@ -85,6 +86,27 @@ class GoogleConnection(object):
 
     def switch_camera(self, home_id: str, agent: str, agent_id: str, on: bool) -> None:
         self._ask_home(lambda token: switch_camera(token, home_id, agent, agent_id, on))
+
+    def open_stream(self, home_id: str, device_id: str, offer: str) -> tuple[str, str]:
+        return self._ask_camera(lambda token: open_stream(token, home_id, device_id, offer))
+
+    def extend_stream(self, device_id: str, stream: str) -> None:
+        self._ask_camera(lambda token: extend_stream(token, device_id, stream))
+
+    def end_stream(self, device_id: str, stream: str) -> None:
+        self._ask_camera(lambda token: end_stream(token, device_id, stream))
+
+    def set_talking(self, home_id: str, stream: str, on: bool) -> None:
+        self._ask_camera(lambda token: set_talking(token, home_id, stream, on))
+
+    def _ask_camera(self, ask: Callable[[str], T]) -> T:
+        """Unlike the camera's state, its picture and sound need the token for recordings."""
+        try:
+            return ask(self._google_auth.get_access_token(service=GoogleConnection.NEST_SCOPE))
+        except requests.HTTPError as error:
+            if error.response.status_code == 401:
+                self._google_auth.invalidate_access_token()
+            raise
 
     def _ask_home(self, ask: Callable[[str], T]) -> T:
         try:

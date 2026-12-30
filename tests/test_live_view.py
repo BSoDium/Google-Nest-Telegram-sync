@@ -69,7 +69,7 @@ async def client(aiohttp_client, aiohttp_server, library, tmp_path, google):
 
 async def test_a_live_view_is_started_extended_and_stopped(client, google):
     started = await client.post("/api/live", json={"offer": "offer\r\n"})
-    assert await started.json() == {"camera": "Living Room", "answer": "answer", "session": "s1", "expiresAt": "2026-12-29T15:00:00Z"}
+    assert await started.json() == {"camera": "Living Room", "answer": "answer", "session": "s1", "expiresAt": "2026-12-29T15:00:00Z", "canTalk": False}
     extended = await client.post("/api/live/extend", json={"session": "s1"})
     assert await extended.json() == {"session": "s1", "expiresAt": "2026-12-29T15:00:00Z"}
     assert (await client.post("/api/live/stop", json={"session": "s1"})).status == 200

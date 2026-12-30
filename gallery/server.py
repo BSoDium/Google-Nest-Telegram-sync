@@ -14,6 +14,7 @@ from gallery.block_cache import BLOCK_SIZE
 from gallery.camera_switch import CameraOffline, CameraSwitch, SwitchFailed
 from gallery.clip_store import Clip
 from gallery.identity import IDENTITY_HEADER, signed_in_user
+from gallery.home_live_view import HomeLiveView
 from gallery.library import DELETE_BATCH, Library, NotDeleted
 from gallery.live_view import AccessExpired, CameraUnavailable, LiveView, LiveViewFailed
 from gallery.settings import InvalidSetting
@@ -55,7 +56,8 @@ SETTING_NAMES = {"keepDays": "keep_days", "quality": "quality", "cacheGb": "cach
 
 LIBRARY = web.AppKey("library", Library)
 BACKGROUND = web.AppKey("background", set)
-LIVE = web.AppKey("live", LiveView)
+AnyLiveView = LiveView | HomeLiveView
+LIVE = web.AppKey("live", AnyLiveView)
 SWITCH = web.AppKey("switch", CameraSwitch)
 
 
@@ -428,20 +430,21 @@ def _live_error(status: int, reason: str) -> web.Response:
     return web.json_response({"reason": reason}, status=status, headers={"Cache-Control": "no-store"})
 
 
-def _live_view(field: str, act: Callable[[LiveView, str], Awaitable[dict]]):
-    """Hands `act` that field of the request, and names what went wrong for the app to explain."""
+def _live_view(act: Callable[..., Awaitable[dict]], **fields: type):
+    """Hands `act` these fields of the request, and names what went wrong for the app to explain."""
     async def handler(request: web.Request) -> web.Response:
         live = request.app.get(LIVE)
         if live is None:
             return _live_error(409, "not-set-up")
         try:
-            value = (await request.json())[field]
+            body = await request.json()
+            values = [body[field] for field in fields]
         except (ValueError, KeyError, TypeError):
-            value = None
-        if not isinstance(value, str):
-            raise web.HTTPBadRequest(text=f"{field} is missing")
+            values = []
+        if not values or not all(isinstance(value, kind) for value, kind in zip(values, fields.values())):
+            raise web.HTTPBadRequest(text=f"{' or '.join(fields)} is missing")
         try:
-            return web.json_response(await act(live, value), headers={"Cache-Control": "no-store"})
+            return web.json_response(await act(live, *values), headers={"Cache-Control": "no-store"})
         except CameraUnavailable:
             return _live_error(409, "camera-unavailable")
         except AccessExpired as error:
@@ -499,7 +502,7 @@ def _run_in_background(app: web.Application, work) -> None:
     task.add_done_callback(app[BACKGROUND].discard)
 
 
-def create_app(library: Library, allowed_logins: list[str], web_dir: str, live: Optional[LiveView] = None,
+def create_app(library: Library, allowed_logins: list[str], web_dir: str, live: Optional[AnyLiveView] = None,
                switch: Optional[CameraSwitch] = None) -> web.Application:
     app = web.Application(middlewares=[_identity_check(frozenset(login.lower() for login in allowed_logins))])
     app.on_response_prepare.append(_add_security_headers)
@@ -520,9 +523,10 @@ def create_app(library: Library, allowed_logins: list[str], web_dir: str, live: 
         web.get("/api/settings", read_settings),
         web.patch("/api/settings", change_settings),
         web.delete("/api/cache", clear_cache),
-        web.post("/api/live", _live_view("offer", LiveView.start)),
-        web.post("/api/live/extend", _live_view("session", LiveView.extend)),
-        web.post("/api/live/stop", _live_view("session", LiveView.stop)),
+        web.post("/api/live", _live_view(lambda live, offer: live.start(offer), offer=str)),
+        web.post("/api/live/extend", _live_view(lambda live, session: live.extend(session), session=str)),
+        web.post("/api/live/stop", _live_view(lambda live, session: live.stop(session), session=str)),
+        web.post("/api/live/talk", _live_view(lambda live, session, on: live.talk(session, on), session=str, on=bool)),
         web.get("/api/camera", read_camera),
         web.put("/api/camera", switch_camera),
         web.delete("/api/device-cache", forget_footage),
