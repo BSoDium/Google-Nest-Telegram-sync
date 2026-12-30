@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { keepEqual } from '@/lib/keepEqual'
 import { onServerBack } from '@/lib/serverReachability'
-import { fetchBackTo, fetchClips, fetchOverview, type Clip, type ClipPage, type Overview } from './api.ts'
+import { fetchBackTo, fetchClips, fetchOlderClips, fetchOverview, type Clip, type ClipPage, type Overview } from './api.ts'
 import { dropDeletedFootage } from './deletedFootage.ts'
 import { addNewer, addOlder, fromPage, refreshLatest, without, type Timeline } from './timeline.ts'
 
@@ -46,7 +47,7 @@ export function useTimeline() {
 
   const refresh = useCallback(async () => {
     fetchOverview().then((next) => {
-      setOverview(next)
+      setOverview((known) => keepEqual(known, next))
       void dropDeletedFootage(next.lastDeletedAt)
     }, (error: unknown) => console.warn('Could not load the overview', error))
     if (latest.current?.hasNewer) return
@@ -56,7 +57,7 @@ export function useTimeline() {
   const loadOlder = useCallback(async () => {
     const last = latest.current?.clips.at(-1)
     if (!last || !latest.current?.hasOlder) return
-    await load('older', () => fetchClips({ before: last.cursor }), (current, page) =>
+    await load('older', () => fetchOlderClips(last.cursor), (current, page) =>
       // A refresh may have replaced the end of the list in the meantime.
       current?.clips.at(-1)?.id === last.id ? addOlder(current, page) : current!)
   }, [load])

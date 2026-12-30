@@ -1,3 +1,4 @@
+import { keepEqual } from '@/lib/keepEqual'
 import type { Clip, ClipPage } from './api.ts'
 
 /** A run of consecutive clips, newest first, and whether there are more on either side. */
@@ -39,12 +40,12 @@ export function addNewer(timeline: Timeline, page: ClipPage): Timeline {
 export function refreshLatest(timeline: Timeline, page: ClipPage): Timeline {
   const oldest = page.clips.at(-1)
   if (!oldest || !page.more) return fromPage(page)
-  const known = new Set(timeline.clips.map((clip) => clip.id))
+  const known = new Map(timeline.clips.map((clip) => [clip.id, clip]))
   if (!page.clips.some((clip) => known.has(clip.id))) return fromPage(page)
   const older = timeline.clips.filter(
     (clip) => clip.startedAt < oldest.startedAt || (clip.startedAt === oldest.startedAt && clip.id < oldest.id),
   )
   const newest = timeline.clips[0]
   const arrived = new Set(page.clips.filter((clip) => !known.has(clip.id) && clip.startedAt >= newest.startedAt).map((clip) => clip.id))
-  return { ...timeline, clips: [...page.clips, ...older], arrived, hasOlder: older.length > 0 ? timeline.hasOlder : page.more }
+  return { ...timeline, clips: [...page.clips.map((clip) => keepEqual(known.get(clip.id), clip)), ...older], arrived: arrived.size ? arrived : undefined, hasOlder: older.length > 0 ? timeline.hasOlder : page.more }
 }

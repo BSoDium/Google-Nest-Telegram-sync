@@ -21,8 +21,9 @@ export function withEmptyDays(days: Day[], until: string): Day[] {
 
 /** How many clips the four weeks before `date` usually had by that minute of the day. `days` has no gaps. */
 export function usualCount(days: Day[], date: string, byMinute = Infinity): number | undefined {
+  const first = shift(date, -COMPARED_DAYS)
   const counts = days
-    .filter((day) => day.date < date && day.date >= shift(date, -COMPARED_DAYS))
+    .filter((day) => day.date < date && day.date >= first)
     .map((day) => day.visits.filter((minute) => minute <= byMinute).length)
     .sort((a, b) => a - b)
   if (counts.length < ENOUGH_DAYS) return undefined

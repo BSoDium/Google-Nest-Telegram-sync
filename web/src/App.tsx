@@ -365,7 +365,7 @@ export function App() {
           )}
         </div>
       )}
-      <GlassToaster side="top" align="center" className="overlay:max-lg:mt-(--page-top)" gather={!solid} {...(solid ? SOLID_PANEL_GLASS : { tint: OVERLAY_TINT })} />
+      <GlassToaster className="toasts overlay:max-lg:mt-(--page-top)" side="top" align="center" gather={!solid} {...(solid ? SOLID_PANEL_GLASS : { tint: OVERLAY_TINT })} />
     </Fragment>
   )
 

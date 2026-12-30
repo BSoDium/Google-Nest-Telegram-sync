@@ -107,15 +107,18 @@ async function getJson<T>(path: string, init: RequestInit = { signal: AbortSigna
 
 export const fetchOverview = () => getJson<Overview>('/api/overview')
 
-export const fetchClips = (query: { before?: string; after?: string; day?: string } = {}) =>
+export const fetchClips = (query: { after?: string; day?: string } = {}) =>
   getJson<ClipPage>(`/api/clips?${new URLSearchParams(query)}`)
+
+/** Of older clips more are asked for at once than the list starts with, so that a quick scroll doesn't wait at the end of every page. */
+export const fetchOlderClips = (before: string) => getJson<ClipPage>(`/api/clips?${new URLSearchParams({ before, limit: '120' })}`)
 
 /** The clips from the end of `day` back to the first one that is `reached`. */
 export async function fetchBackTo(day: string, reached: (clip: Clip) => boolean): Promise<ClipPage> {
   let page = await fetchClips({ day })
   const clips = [...page.clips]
   while (page.more && !page.clips.some(reached)) {
-    page = await fetchClips({ before: clips[clips.length - 1].cursor })
+    page = await fetchOlderClips(clips[clips.length - 1].cursor)
     clips.push(...page.clips)
   }
   return { clips, more: page.more }

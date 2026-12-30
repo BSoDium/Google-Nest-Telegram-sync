@@ -30,6 +30,7 @@ const markHeight = (clip: Clip | undefined) =>
 
 interface Props {
   date: string
+  today: string
   /** All days without gaps, newest first. */
   days: Day[]
   /** The visits of this day that are loaded. */
@@ -38,6 +39,8 @@ interface Props {
   cameras: CameraWatch[]
   clock: Clock
   activeMinute: number | undefined
+  /** The minute of the day it is, if this day is today. */
+  now: number | undefined
   /** The active minute is now, as seen by the camera. */
   live: boolean
   /** Says what the height of a mark means. */
@@ -46,10 +49,9 @@ interface Props {
 }
 
 /** A day from midnight to midnight. Pointing at it shows the closest clip, and a click plays it. The pictures below it do the same for a keyboard. */
-export function DayTimeline({ date, days, visits, bookmarked, cameras, clock, activeMinute, live, explained, onPick }: Props) {
+export function DayTimeline({ date, today, days, visits, bookmarked, cameras, clock, activeMinute, now, live, explained, onPick }: Props) {
   const [pointed, setPointed] = useState<number>()
   const [pointedBlind, setPointedBlind] = useState<Blind>()
-  const today = clock.dayOf(Date.now())
   const { minutes, visits: starts } = days.find((day) => day.date === date) ?? { minutes: [], visits: [] }
   const clips = useMemo(() => visits.flatMap(clipsOf), [visits])
   const byMinute = useMemo(() => {
@@ -61,8 +63,8 @@ export function DayTimeline({ date, days, visits, bookmarked, cameras, clock, ac
     return longest
   }, [clips, clock])
 
-  const until = date === today ? clock.minuteOfDay(Date.now()) : MINUTES_PER_DAY
-  const usual = usualCount(days, date, date === today ? until : undefined)
+  const until = now ?? MINUTES_PER_DAY
+  const usual = usualCount(days, date, now)
   const pointedClip = pointed === undefined ? undefined : byMinute.get(pointed)
   const pointedVisit = pointedClip && visits.find(({ id }) => id === pointedClip.visit)
 
@@ -85,7 +87,7 @@ export function DayTimeline({ date, days, visits, bookmarked, cameras, clock, ac
       <header className="mb-2 flex items-baseline gap-3">
         <h2 className="font-semibold">{dayLabel(date, today)}</h2>
         <p className="text-sm text-muted tabular-nums">
-          {clipCount(starts.length)}{usual !== undefined && `, usually ${usual || 'none'}${date === today ? ' by now' : ''}`}{watched && `, ${watched}`}
+          {clipCount(starts.length)}{usual !== undefined && `, usually ${usual || 'none'}${now === undefined ? '' : ' by now'}`}{watched && `, ${watched}`}
         </p>
         {explained && <p className="ml-auto text-sm text-muted">Taller marks are longer clips</p>}
       </header>
