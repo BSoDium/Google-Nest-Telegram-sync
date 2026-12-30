@@ -1,4 +1,4 @@
-import { KeyRound, Maximize, Mic, Power, TriangleAlert, Unplug, VideoOff, Volume2, VolumeX, WifiOff } from 'lucide-react'
+import { KeyRound, Maximize, Mic, TriangleAlert, Unplug, Volume2, VolumeX, WifiOff } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CrossFade } from '@/components/CrossFade'
@@ -7,6 +7,7 @@ import { useSolidGlass } from '@/lib/solidGlass'
 import { cn } from '@/lib/utils'
 import type { Camera, LiveProblem } from './api.ts'
 import { CameraDialog } from './CameraDialog.tsx'
+import { CameraIcon } from './CameraIcon.tsx'
 import { FactList } from './ClipFacts.tsx'
 import { FADE_IN, FADE_OUT } from './motion.ts'
 import { SOLID_BAR, SOLID_ITEM } from './Player.tsx'
@@ -23,14 +24,14 @@ interface Notice {
 }
 
 const PROBLEMS: Record<LiveProblem, Notice> = {
-  'camera-unavailable': { icon: <VideoOff />, title: 'The camera is off or offline', description: 'Turn it on in Google Home to watch live.' },
+  'camera-unavailable': { icon: <CameraIcon off />, title: 'The camera is off or offline', description: 'Turn it on in Google Home to watch live.' },
   'access-expired': { icon: <KeyRound />, title: 'Google needs you to sign in again', description: 'Give Clips access to the camera again, then put the new token on the server.' },
   'not-set-up': { icon: <Unplug />, title: 'Live view is not set up', description: 'The README says which Google credentials the server needs.' },
   failed: { icon: <TriangleAlert />, title: 'The live view did not start', description: 'Something went wrong on the way to the camera.' },
 }
 
-const CAMERA_OFF: Notice = { icon: <VideoOff />, title: 'The camera is off', description: 'Nothing is recorded until it is turned on.' }
-const CAMERA_WAKING: Notice = { icon: <VideoOff />, title: 'The camera is not ready yet', description: 'Google says that it is on. Try again in a moment.' }
+const CAMERA_OFF: Notice = { icon: <CameraIcon off />, title: 'The camera is off', description: 'Nothing is recorded until it is turned on.' }
+const CAMERA_WAKING: Notice = { icon: <CameraIcon off />, title: 'The camera is not ready yet', description: 'Google says that it is on. Try again in a moment.' }
 const CAMERA_OFFLINE: Notice = { icon: <WifiOff />, title: 'The camera is offline', description: 'Check that it has power and Wi-Fi.' }
 
 /** Google's live view doesn't tell off from offline, but the camera's state does. */
@@ -202,7 +203,8 @@ function LiveActions({ muted, disabled, onMutedChange, onFillScreen, camera, tur
   const on = camera.state === 'on'
   const powerLabel = on ? 'Turn the camera off' : 'Turn the camera on'
   const power = camera.canSwitch && { 'aria-label': powerLabel, title: powerLabel, disabled: turning || (!on && camera.state !== 'off'), onClick: () => onTurn(!on) }
-  const powerIcon = <Power aria-hidden className="size-4.5" />
+  // What it is, like the sound beside it: not what a press would make of it.
+  const powerIcon = <CameraIcon off={!on} className="size-5" />
   const soundIcon = muted ? <VolumeX aria-hidden className="size-5" /> : <Volume2 aria-hidden className="size-5" />
   const screenIcon = <Maximize aria-hidden className="size-4.5" />
   if (solid) {
@@ -217,7 +219,7 @@ function LiveActions({ muted, disabled, onMutedChange, onFillScreen, camera, tur
   }
   return (
     <GlassButtonGroup size="lg" aria-label="Live view">
-      {power && <GlassButtonGroupItem {...power} className="w-11 px-0!">{powerIcon}</GlassButtonGroupItem>}
+      {power && <GlassButtonGroupItem {...power} className="w-11 px-0! [&_svg]:size-5!">{powerIcon}</GlassButtonGroupItem>}
       {talking && <GlassButtonGroupItem {...talking} className="w-11 px-0!">{talkIcon}</GlassButtonGroupItem>}
       <GlassButtonGroupItem {...sound} className="w-11 px-0! [&_svg]:size-5!">{soundIcon}</GlassButtonGroupItem>
       <GlassButtonGroupItem {...screen} className="w-11 px-0!">{screenIcon}</GlassButtonGroupItem>

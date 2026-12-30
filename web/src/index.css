@@ -61,10 +61,8 @@
   --bar-height: calc(var(--bar-above) + var(--bar-control) + 1rem);
   @variant overlay {
     --page-top: env(titlebar-area-height, 0px);
-    /* Smaller, but still higher than most title bars: only the sides of it are taken, so they can reach below it. */
+    /* Smaller, but still higher than most title bars: only the sides of it are taken, so they can reach below it. They keep the same room above as below. */
     --bar-control: 2.5rem;
-    /* In line with the window buttons, or as close to it as fits. */
-    --bar-above: max(0.375rem, (var(--page-top) - var(--bar-control)) / 2);
   }
   color-scheme: light;
 }
@@ -166,7 +164,7 @@
   display: grid;
   /* The divider between them sets the share of the video, and holds to the same least width. */
   --least: 24rem;
-  --gap: 2rem;
+  --gap: 3rem;
   grid-template-columns: minmax(0, 1fr) var(--gap) clamp(var(--least), var(--share, 0.5) * 100% - var(--gap) / 2, 100% - var(--gap) - var(--least));
   .player {
     max-width: none;

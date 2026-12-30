@@ -1,6 +1,11 @@
+import { DialogBackdrop, DialogContent } from '@ui-sdk/react/dialog'
 import { AnimatePresence, motion, useIsPresent, useReducedMotion, type Variants } from 'motion/react'
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { GlassDialog, GlassDialogContent } from '@/components/liquid-glass/glass-dialog'
+import { PANEL_GLASS } from '@/lib/glassLook'
 import { redrawGlass } from '@/lib/redrawGlass'
+import { useSolidGlass } from '@/lib/solidGlass'
+import { cn } from '@/lib/utils'
 import { FADE_IN, FADE_OUT, GLIDE, NONE } from './motion.ts'
 import type { Section } from './useSection.ts'
 
@@ -21,65 +26,39 @@ const CONTENTS: Variants = {
   open: { opacity: 1, transition: FADE_OUT },
 }
 
-const PANEL: Variants = {
-  closed: (shown: Shown) => ({ opacity: 0, scale: 0.97, y: 12, transition: shown ? NONE : FADE_OUT }),
-  open: { opacity: 1, scale: 1, y: 0, transition: { default: GLIDE, opacity: FADE_IN } },
-}
-const SCRIM: Variants = {
-  closed: (shown: Shown) => ({ opacity: 0, transition: shown ? NONE : FADE_OUT }),
-  open: { opacity: 1, transition: FADE_IN },
-}
-
 interface PanelProps {
   open: boolean
-  shown: Shown
-  label: string
   onClose: () => void
+  /** Names itself with a `GlassDialogTitle`, and scrolls by itself. */
   children: ReactNode
 }
 
-/** A panel over the clips on a large screen, which stay in view around it. */
-export function CoverPanel({ open, shown, label, onClose, children }: PanelProps) {
-  return (
-    <AnimatePresence initial={false} custom={shown}>
-      {open && <Panel label={label} onClose={onClose}>{children}</Panel>}
-    </AnimatePresence>
-  )
-}
+// Against the kit's own width.
+const WINDOW = 'w-[min(54rem,calc(100%-4rem))]! [app-region:no-drag]'
+// The kit keeps a little of the sharp picture in its frost. Behind this much text it reads as smudges.
+const WINDOW_GLASS = { ...PANEL_GLASS, blur: 28, optics: { ...PANEL_GLASS.optics, frostMix: 1 } }
 
-function Panel({ label, onClose, children }: Pick<PanelProps, 'label' | 'onClose' | 'children'>) {
-  const present = useIsPresent()
-  const panel = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      // A menu or a question inside it closes first. A closed menu stays in the page, hidden.
-      const inside = document.querySelectorAll('dialog[open], [role="listbox"], [role="alertdialog"]')
-      if (![...inside].some((element) => element.checkVisibility({ visibilityProperty: true, opacityProperty: true }))) onClose()
-    }
-    // Asks before the menu has heard of the key, and closed.
-    window.addEventListener('keydown', onKeyDown, { capture: true })
-    return () => window.removeEventListener('keydown', onKeyDown, { capture: true })
-  }, [onClose])
+/** A window over the clips on a large screen, which stay in view around it: the kit's dialog, wide enough for two columns. */
+export function CoverPanel({ open, onClose, children }: PanelProps) {
+  const chosen = useSolidGlass()
+  // Changed only while closed: the look is chosen in this very window, which would otherwise be made anew under the pointer.
+  const [solid, setSolid] = useState(chosen)
+  if (!open && solid !== chosen) setSolid(chosen)
+  const contents = <div data-glass-layer="" className="flex min-h-0 flex-col">{children}</div>
   return (
-    <div inert={!present} className="fixed inset-0 z-30 flex items-center justify-center p-(--around) [--around:max(2rem,calc(var(--page-top)+0.5rem))]">
-      <motion.div aria-hidden variants={SCRIM} initial="closed" animate="open" exit="closed" onClick={onClose} className="absolute inset-0 bg-black/40 dark:bg-black/60" />
-      <motion.div
-        ref={panel}
-        role="dialog"
-        aria-modal
-        aria-label={label}
-        data-glass-layer=""
-        variants={PANEL}
-        initial="closed"
-        animate="open"
-        exit="closed"
-        onAnimationComplete={() => redrawGlass(panel.current)}
-        className="relative max-h-[calc(100dvh-2*var(--around))] [app-region:no-drag] w-full max-w-4xl overflow-clip rounded-4xl border border-line bg-background shadow-2xl"
-      >
-        {children}
-      </motion.div>
-    </div>
+    <GlassDialog open={open} onOpenChange={(next) => !next && onClose()}>
+      {solid ? (
+        // The kit's pane draws glass even where it can't be seen through, which is what this look is there to avoid.
+        <>
+          <DialogBackdrop className="fixed inset-0 m-0 size-auto border-0 bg-black/30 p-0 transition-opacity duration-(--quick) data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+          <DialogContent className={cn(WINDOW, 'fixed inset-0 m-auto flex h-fit max-h-[calc(100dvh-2rem)] flex-col overflow-clip rounded-[38px] border border-line bg-white p-0 text-foreground shadow-2xl transition-[opacity,scale] duration-(--quick) ease-(--soft) outline-none data-[ending-style]:scale-[0.97] data-[ending-style]:opacity-0 data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0 dark:bg-[#1c1c1e]')}>
+            {contents}
+          </DialogContent>
+        </>
+      ) : (
+        <GlassDialogContent {...WINDOW_GLASS} className={cn(WINDOW, 'gap-0! p-0!')}>{contents}</GlassDialogContent>
+      )}
+    </GlassDialog>
   )
 }
 
