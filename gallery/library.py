@@ -10,7 +10,7 @@ from typing import Optional
 from gallery.block_cache import BLOCK_SIZE, BlockCache
 from gallery.caption import parse_caption
 from gallery.clip_store import Clip, ClipStore
-from gallery.joining import JoiningFailed, join
+from gallery.joining import JoiningFailed, Part, join
 from gallery.settings import Settings, SettingsStore
 from gallery.telegram_archive import ArchiveUnavailable, ClipDeleted, TelegramArchive
 from gallery.watch_log import WatchLog
@@ -148,15 +148,14 @@ class Library:
             with tempfile.TemporaryDirectory(dir=self._joined) as folder:
                 parts = []
                 for clip, following in zip(clips, [*clips[1:], None]):
-                    used = min(clip.duration_ms, following.started_at - clip.started_at) if following else clip.duration_ms
-                    if used <= 0:
+                    if following and following.started_at <= clip.started_at:
                         continue
                     path = Path(folder, f"{clip.message_id}.mp4")
                     with path.open("wb") as file:
                         for index in range((clip.size - 1) // BLOCK_SIZE + 1):
                             self.cache.prefetch(clip, index + 1)
                             await asyncio.to_thread(file.write, await self.cache.read(clip, index))
-                    parts.append((path, used / 1000 if used < clip.duration_ms else None))
+                    parts.append(Part(path, clip.started_at, clip.duration_ms))
                 made = Path(folder, "joined.mp4")
                 await asyncio.to_thread(join, parts, made)
                 # Deleted in the meantime.
