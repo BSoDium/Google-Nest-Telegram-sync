@@ -51,7 +51,7 @@ export function SectionPage({ title, onBack, fitted = false, panel = false, chil
     <>
       <main ref={scroller} aria-label={title} className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain">
       <div className={cn(
-        'mx-auto pt-[max(1.25rem,calc(env(safe-area-inset-top)+0.5rem))] pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]',
+        'mx-auto pt-[max(1.25rem,calc(var(--page-top)+0.5rem))] pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]',
         fitted
           // Held sideways, a phone has its tab bar in the corner, so the page keeps to the side of it.
           ? 'flex h-full max-w-6xl flex-col pb-[calc(var(--floating-bottom)+5rem)] wide:pb-(--floating-bottom) wide:max-lg:pr-[calc(min(28rem,40%)+1rem)]'
@@ -70,7 +70,7 @@ export function SectionPage({ title, onBack, fitted = false, panel = false, chil
         {children}
       </div>
       </main>
-      <div aria-hidden data-shown={scrolled || undefined} className="title-bar pointer-events-none absolute inset-x-0 top-0 z-20 pt-[env(safe-area-inset-top)]">
+      <div aria-hidden data-shown={scrolled || undefined} className="title-bar pointer-events-none absolute inset-x-0 top-0 z-20 pt-(--page-top)">
         <p className="flex h-12 items-center justify-center font-semibold">{title}</p>
       </div>
     </>

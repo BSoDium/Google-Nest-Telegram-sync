@@ -7,6 +7,9 @@
 /* A phone held sideways, where only the words of a notice fit. */
 @custom-variant short (@media (max-height: 30rem));
 
+/* The page of the installed app lies under the window buttons, which can be switched on in its title bar in Chrome and Edge. */
+@custom-variant overlay (@media (display-mode: window-controls-overlay));
+
 /* How the switch shared with WhatsApp Curtain names its two states. */
 @custom-variant data-checked (&:where([data-state="checked"]));
 @custom-variant data-unchecked (&:where([data-state="unchecked"]));
@@ -51,6 +54,18 @@
   --soft: cubic-bezier(0.22, 1, 0.36, 1);
   --floating-edge: max(1rem, calc(env(safe-area-inset-bottom) + 0.5rem));
   --floating-bottom: var(--floating-edge);
+  /* What lies over the top of the page. */
+  --page-top: env(safe-area-inset-top, 0px);
+  --bar-control: 3rem;
+  --bar-above: 1rem;
+  --bar-height: calc(var(--bar-above) + var(--bar-control) + 1rem);
+  @variant overlay {
+    --page-top: env(titlebar-area-height, 0px);
+    /* Smaller, but still higher than most title bars: only the sides of it are taken, so they can reach below it. */
+    --bar-control: 2.5rem;
+    /* In line with the window buttons, or as close to it as fits. */
+    --bar-above: max(0.375rem, (var(--page-top) - var(--bar-control)) / 2);
+  }
   color-scheme: light;
 }
 
@@ -92,12 +107,47 @@
   }
 }
 
+/* The profile and the settings on a large screen, which make up the title bar of the installed app. */
+.desktop-bar {
+  height: var(--bar-height);
+  padding-block: var(--bar-above) 1rem;
+  transition:
+    height var(--calm) var(--soft),
+    padding var(--calm) var(--soft);
+  @variant overlay {
+    /* The page's own margin, or more where the window buttons need it. */
+    --beside: calc(0.5rem - 2rem);
+    padding-inline: max(0px, env(titlebar-area-x, 0px) + var(--beside)) max(0px, 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + var(--beside));
+  }
+}
+
+/* What lies in the title bar and can be pressed. Not the box around the notices: while it is empty, Chrome would no longer let any of the title bar move the window. */
+.desktop-bar :is(button, [role='dialog']),
+[data-slot='toast'] {
+  app-region: no-drag;
+}
+
+/* Moves the window. Only what comes later in the page can leave itself out of it. */
+.title-bar-drag {
+  display: none;
+  @variant overlay {
+    display: block;
+    position: fixed;
+    inset: 0 0 auto;
+    height: var(--page-top);
+    app-region: drag;
+    @variant lg {
+      height: calc(var(--bar-above) * 2 + var(--bar-control));
+    }
+  }
+}
+
 /* Beside the clips, the video is never so wide that its height pushes the buttons below it off the screen. */
 @variant wide {
   .player {
     /* The room above it, and the time and buttons below it. */
     --around: calc(0.75rem + 4rem);
-    max-width: calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--around)) * 16 / 9);
+    max-width: calc((100dvh - var(--page-top) - env(safe-area-inset-bottom) - var(--around)) * 16 / 9);
   }
 }
 
@@ -124,7 +174,7 @@
   }
   /* However wide it is made, the buttons below it stay on the screen. */
   .player-screen {
-    max-width: calc((100dvh - 15rem) * 16 / 9);
+    max-width: calc((100dvh - var(--bar-height) - 10rem) * 16 / 9);
   }
   .player-caption {
     display: grid;

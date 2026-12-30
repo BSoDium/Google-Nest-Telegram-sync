@@ -14,6 +14,7 @@ testNewDevice()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <div aria-hidden className="title-bar-drag" />
     <MotionConfig reducedMotion="user">
       <ServerGate>
         <App />

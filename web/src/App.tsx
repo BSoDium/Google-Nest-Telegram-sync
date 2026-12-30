@@ -6,7 +6,7 @@ import { GlassPill } from '@/components/GlassPill'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
 import { isDialogOpen } from '@/lib/dialogs'
 import { OVERLAY_TINT, SOLID_PANEL_GLASS } from '@/lib/glassLook'
-import { followScrolling, pageChanged } from '@/lib/redrawGlass'
+import { followScrolling, pageChanged, redrawGlass } from '@/lib/redrawGlass'
 import { useSolidGlass } from '@/lib/solidGlass'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useStableCallback } from '@/lib/useStableCallback'
@@ -319,10 +319,10 @@ export function App() {
   const profile = me && <ProfileMenu me={me} floating={!isDesktop} />
   const desktopBar = isDesktop && (
     // Above the player, which the menu grows over.
-    <div className="relative z-10 flex h-20 shrink-0 items-center justify-between gap-4">
+    <div onTransitionEnd={(event) => event.target === event.currentTarget && redrawGlass(event.currentTarget)} className="desktop-bar relative z-10 flex shrink-0 items-center justify-between gap-4">
       <div className={profile && 'appear min-w-0'}>{profile}</div>
       <GlassPill>
-        <button ref={settingsButton} type="button" data-glass-skip="" onClick={() => go('settings')} className="press relative flex h-12 items-center gap-2 rounded-full px-4 text-sm font-medium">
+        <button ref={settingsButton} type="button" data-glass-skip="" onClick={() => go('settings')} className="press relative flex h-(--bar-control) items-center gap-2 rounded-full px-4 text-sm font-medium">
           <Settings2 aria-hidden className="size-5" />
           Settings
         </button>
@@ -365,7 +365,7 @@ export function App() {
           )}
         </div>
       )}
-      <GlassToaster className="toasts" side="top" align="center" gather={!solid} {...(solid ? SOLID_PANEL_GLASS : { tint: OVERLAY_TINT })} />
+      <GlassToaster className="toasts overlay:max-lg:mt-(--page-top)" side="top" align="center" gather={!solid} {...(solid ? SOLID_PANEL_GLASS : { tint: OVERLAY_TINT })} />
     </Fragment>
   )
 
@@ -466,7 +466,7 @@ export function App() {
 
   return (
     <>
-      <main data-glass-layer="" inert={covered} data-hidden={hidden || undefined} className="flex h-dvh flex-col data-hidden:invisible data-hidden:translate-x-[200vw] pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] wide:flex-row">
+      <main data-glass-layer="" inert={covered} data-hidden={hidden || undefined} className="flex h-dvh flex-col data-hidden:invisible data-hidden:translate-x-[200vw] pt-(--page-top) pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] wide:flex-row">
         <h1 className="sr-only">Clips</h1>
         <div className="flex shrink-0 flex-col px-3 pt-3 wide:min-w-0 wide:flex-1">
           {player}
