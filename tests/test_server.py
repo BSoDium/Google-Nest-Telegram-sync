@@ -11,15 +11,7 @@ from gallery import library as library_module
 from gallery.block_cache import BLOCK_SIZE
 from gallery.server import IDENTITY_HEADER, create_app
 from gallery.telegram_archive import ArchiveUnavailable, ClipDeleted
-from tests.conftest import MINUTE_MS, VIDEO, make_clip
-
-OWNER = {IDENTITY_HEADER: "Owner@github"}
-
-
-@pytest.fixture
-async def client(aiohttp_client, library, tmp_path):
-    (tmp_path / "index.html").write_text("app")
-    return await aiohttp_client(create_app(library, ["owner@github"], str(tmp_path)), headers=OWNER)
+from tests.conftest import MINUTE_MS, OWNER, VIDEO, make_clip
 
 
 @pytest.mark.parametrize("path", ["/", "/index.html", "/api/clips", "/api/clips/1/video", "/nothing"])
@@ -65,7 +57,7 @@ async def test_a_cursor_too_large_for_the_index_is_refused(client):
 
 async def test_paging_goes_both_ways_without_losing_clips_that_start_together(client, library):
     for i in range(1, 6):
-        library.store.save(make_clip(i, started_at=i // 2))
+        library.store.save(make_clip(i, started_at=i // 2 * 60 * MINUTE_MS, camera=f"Camera {i}"))
 
     async def page(query):
         body = await (await client.get(f"/api/clips?limit=2&{query}")).json()
@@ -87,9 +79,24 @@ async def test_days_follow_the_configured_timezone(client, library):
     library.store.save(make_clip(1, started_at=start - 60 * MINUTE_MS))
     library.store.save(make_clip(2, started_at=start))
     body = await (await client.get("/api/overview")).json()
-    assert body["days"] == [{"date": "2026-12-25", "minutes": [30]}, {"date": "2026-12-24", "minutes": [23 * 60 + 30]}]
+    assert body["days"] == [{"date": "2026-12-25", "minutes": [30], "visits": [30]}, {"date": "2026-12-24", "minutes": [23 * 60 + 30], "visits": [23 * 60 + 30]}]
     on_the_24th = await (await client.get("/api/clips?day=2026-12-24")).json()
     assert [clip["id"] for clip in on_the_24th["clips"]] == [1]
+
+
+async def test_clips_less_than_two_minutes_apart_are_one_visit(client, library):
+    start = int(datetime.datetime(2026, 12, 24, 12, tzinfo=datetime.timezone.utc).timestamp() * 1000)
+    seconds = [(1, 0, 60), (2, 60, 30), (3, 209, 60), (4, 389, 60)]
+    for clip_id, at, length in seconds:
+        library.store.save(make_clip(clip_id, started_at=start + at * 1000, duration_ms=length * 1000))
+    library.store.save(make_clip(5, started_at=start + 65_000, camera="Garden"))
+    # A page doesn't end in the middle of a visit.
+    for limit, expected in [(1, {4: 4}), (2, {4: 4, 3: 1, 5: 5, 2: 1, 1: 1})]:
+        body = await (await client.get(f"/api/clips?limit={limit}")).json()
+        assert {clip["id"]: clip["visit"] for clip in body["clips"]} == expected
+        assert body["more"] == (limit == 1)
+    [day] = (await (await client.get("/api/overview")).json())["days"]
+    assert len(day["minutes"]) == 5 and len(day["visits"]) == 3
 
 
 @pytest.mark.parametrize("header, expected", [

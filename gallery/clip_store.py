@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS deleted_clips (
 """
 
 COLUMNS = "message_id, camera, started_at, duration_ms, size, width, height"
+# Google splits what happens in front of a camera into several events. Closer together than this, they are one visit.
+VISIT_GAP_MS = 2 * 60 * 1000
 # Google lists the events of the last 3 hours, so this is far longer than a deleted clip can come back.
 REMEMBER_DELETED_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -132,18 +134,40 @@ class ClipStore:
     def message_ids(self) -> set[int]:
         return {row[0] for row in self._db.execute("SELECT message_id FROM clips")}
 
-    def start_times(self) -> list[int]:
-        return [row[0] for row in self._db.execute("SELECT started_at FROM clips ORDER BY started_at DESC")]
+    def visits(self) -> dict[int, int]:
+        """The visit that each clip belongs to, which goes by its first clip."""
+        visits: dict[int, int] = {}
+        # By camera: the first clip and the end of its last visit.
+        last: dict[str, tuple[int, int]] = {}
+        for message_id, camera, started_at, duration_ms in self._db.execute(
+                "SELECT message_id, camera, started_at, duration_ms FROM clips ORDER BY started_at, message_id"):
+            visit, end = last.get(camera, (message_id, started_at))
+            if started_at - end >= VISIT_GAP_MS:
+                visit = message_id
+            visits[message_id] = visit
+            last[camera] = visit, max(end, started_at + duration_ms)
+        return visits
+
+    def start_times(self) -> list[tuple[int, int]]:
+        """The id and start of each clip, newest first."""
+        return self._db.execute("SELECT message_id, started_at FROM clips ORDER BY started_at DESC").fetchall()
 
     def totals(self) -> tuple[int, int]:
         """How many clips there are, and their size in bytes."""
         return self._db.execute("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM clips").fetchone()
 
     def ids_before(self, started_at: int) -> list[int]:
-        """Without the clips that have a bookmark."""
+        """Without the visits that have a bookmark."""
+        visits = self.visits()
+        kept = {visits.get(row[0]) for row in self._db.execute("SELECT DISTINCT message_id FROM bookmarks")}
         return [row[0] for row in self._db.execute(
-            "SELECT message_id FROM clips WHERE started_at < ? AND message_id NOT IN (SELECT message_id FROM bookmarks) "
-            "ORDER BY started_at", (started_at,))]
+            "SELECT message_id FROM clips WHERE started_at < ? ORDER BY started_at", (started_at,)) if visits[row[0]] not in kept]
+
+    def visit(self, message_id: int) -> list[Clip]:
+        """All clips of the visit that the clip is a part of, oldest first."""
+        visits = self.visits()
+        clips = (self.get(i) for i, visit in visits.items() if visit == visits.get(message_id))
+        return [clip for clip in clips if clip]
 
     def older_than(self, cursor: Optional[tuple[int, int]], limit: int) -> list[Clip]:
         """The clips just before `cursor`, or the latest ones without it. Newest first."""

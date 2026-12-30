@@ -93,7 +93,7 @@ interface RowProps {
   onPick: Props['onPick']
 }
 
-const DayRow = memo(function DayRow({ day: { date, minutes }, cameras, today, month, selected, onPick }: RowProps) {
+const DayRow = memo(function DayRow({ day: { date, minutes, visits }, cameras, today, month, selected, onPick }: RowProps) {
   const [pointed, setPointed] = useState<number>()
   const strip = useRef<HTMLSpanElement>(null)
   const near = (event: { clientX: number }) => nearestMinute(minutes, minuteAt(event.clientX, strip.current!), NEAR_MINUTES)
@@ -104,7 +104,7 @@ const DayRow = memo(function DayRow({ day: { date, minutes }, cameras, today, mo
         type="button"
         disabled={!minutes.length}
         aria-current={selected || undefined}
-        aria-label={`${dayLabel(date, today)}, ${clipCount(minutes.length)}`}
+        aria-label={`${dayLabel(date, today)}, ${clipCount(visits.length)}`}
         onPointerMove={(event) => setPointed(near(event))}
         onPointerLeave={() => setPointed(undefined)}
         // A key press has no position, and opens the day.
@@ -125,7 +125,7 @@ const DayRow = memo(function DayRow({ day: { date, minutes }, cameras, today, mo
             </span>
           )}
         </span>
-        <span className="text-right">{minutes.length}</span>
+        <span className="text-right">{visits.length}</span>
       </button>
     </li>
   )

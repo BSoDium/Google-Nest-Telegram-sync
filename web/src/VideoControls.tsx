@@ -1,5 +1,5 @@
 import { Maximize, Minimize, Pause, Play, Volume2, VolumeX } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { cn } from '@/lib/utils'
 import { durationLabel } from './time.ts'
 
@@ -27,13 +27,8 @@ export function togglePlaying(video: HTMLVideoElement | null) {
   else video.pause()
 }
 
-/** Moves by some seconds, within the video. */
-export function skip(video: HTMLVideoElement | null, seconds: number) {
-  if (video && Number.isFinite(video.duration)) seek(video, video.currentTime + seconds)
-}
-
-function seek(video: HTMLVideoElement, seconds: number) {
-  video.currentTime = Math.min(Math.max(0, seconds), Math.max(0, video.duration - END_MARGIN_S))
+export function seekWithin(video: HTMLVideoElement | null, seconds: number) {
+  if (video && Number.isFinite(video.duration)) video.currentTime = Math.min(Math.max(0, seconds), Math.max(0, video.duration - END_MARGIN_S))
 }
 
 function stateOf(video: HTMLVideoElement) {
@@ -55,9 +50,10 @@ function stateOf(video: HTMLVideoElement) {
 type VideoState = ReturnType<typeof stateOf>
 const UNKNOWN: VideoState = { playing: false, started: false, waiting: false, time: 0, duration: undefined, muted: false, buffered: 0 }
 
-function useVideoState(video: RefObject<HTMLVideoElement | null>): VideoState {
+/** Read again before anything is drawn when `from` changes, as the video is then another one. */
+function useVideoState(video: RefObject<HTMLVideoElement | null>, from: number): VideoState {
   const [state, setState] = useState(UNKNOWN)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = video.current
     if (!element) return
     const update = () => setState(stateOf(element))
@@ -66,7 +62,7 @@ function useVideoState(video: RefObject<HTMLVideoElement | null>): VideoState {
     return () => {
       for (const type of CHANGES) element.removeEventListener(type, update)
     }
-  }, [video])
+  }, [video, from])
   return state
 }
 
@@ -84,8 +80,18 @@ interface Props {
   video: RefObject<HTMLVideoElement | null>
   /** What fills the screen: the video and these controls. */
   frame: RefObject<HTMLElement | null>
-  /** The length in seconds, for as long as the video hasn't said it. */
-  expectedDuration: number
+  /** Where the video starts in the whole that these controls are for, in seconds. */
+  from: number
+  /** How much of the video plays, if something follows it. */
+  length: number | undefined
+  /** How long the whole is. */
+  total: number
+  /** The moment of the whole that the video is about to be at. */
+  expected: number | undefined
+  /** To a moment of the whole. */
+  onSeek: (seconds: number, playing: boolean) => void
+  /** Shows what is at a moment of the whole, while pointing at it. */
+  pictureAt?: (seconds: number) => string
   /** Moments to point out, in seconds. */
   marks?: number[]
   /** More buttons for when the video fills the screen, and covers those around it. */
@@ -93,8 +99,8 @@ interface Props {
 }
 
 /** Lies over a video, and controls it. While it plays they go away by themselves, as a camera's picture has something to see up to its edges. */
-export function VideoControls({ video, frame, expectedDuration, marks = [], fullScreenExtra }: Props) {
-  const state = useVideoState(video)
+export function VideoControls({ video, frame, from, length, total, expected, onSeek, pictureAt, marks = [], fullScreenExtra }: Props) {
+  const state = useVideoState(video, from)
   const full = useIsFullScreen(frame)
   const [awake, setAwake] = useState(false)
   const [resumes, setResumes] = useState<boolean>()
@@ -103,7 +109,23 @@ export function VideoControls({ video, frame, expectedDuration, marks = [], full
   const scrubbing = resumes !== undefined
   const playing = resumes ?? state.playing
   const shown = state.started && (!playing || awake || scrubbing)
-  const duration = state.duration ?? expectedDuration
+  const duration = length === undefined && state.duration ? from + state.duration : total
+  // A moment in another video, which is only opened once the bar is let go.
+  const [awaited, setAwaited] = useState<number>()
+  const [shownFrom, setShownFrom] = useState(from)
+  if (shownFrom !== from) {
+    setShownFrom(from)
+    setAwaited(undefined)
+  }
+  const moving = awaited ?? expected
+  const time = moving ?? from + state.time
+
+  const go = (seconds: number, held: boolean) => {
+    const at = Math.min(Math.max(0, seconds), duration - END_MARGIN_S)
+    const here = at >= from && (length === undefined || at < from + length)
+    setAwaited(here ? undefined : at)
+    if (here || !held) onSeek(at, state.playing)
+  }
 
   const wake = useCallback(() => {
     setAwake(true)
@@ -153,14 +175,17 @@ export function VideoControls({ video, frame, expectedDuration, marks = [], full
         <ControlButton label={playing ? 'Pause' : 'Play'} shortcut="Space" onClick={() => togglePlaying(video.current)}>
           {playing ? <Pause aria-hidden className="size-5 fill-current" strokeWidth={0} /> : <Play aria-hidden className="size-5 fill-current" />}
         </ControlButton>
-        <Time seconds={state.time} />
+        <Time seconds={time} />
         <SeekBar
           video={video}
-          playing={state.playing}
-          time={state.time}
+          playing={state.playing && moving === undefined}
+          from={from}
+          time={time}
           duration={duration}
-          buffered={state.buffered}
+          buffered={from + state.buffered}
           marks={marks}
+          pictureAt={pictureAt}
+          onGo={go}
           onScrub={(scrubs) => {
             if (scrubs) {
               setResumes(state.playing)
@@ -168,7 +193,8 @@ export function VideoControls({ video, frame, expectedDuration, marks = [], full
             }
             setResumes(undefined)
             wake()
-            if (resumes) togglePlaying(video.current)
+            if (awaited !== undefined) onSeek(awaited, resumes ?? false)
+            else if (resumes) togglePlaying(video.current)
           }}
         />
         <Time seconds={duration} className="text-white/70 @max-sm:hidden" />
@@ -225,15 +251,19 @@ const timeLabel = (seconds: number) => (seconds < 1 ? '0:00' : durationLabel(Mat
 interface SeekBarProps {
   video: RefObject<HTMLVideoElement | null>
   playing: boolean
+  from: number
   time: number
   duration: number
   buffered: number
   marks: number[]
+  pictureAt?: (seconds: number) => string
+  /** `held`: while the bar is held, more is to come. */
+  onGo: (seconds: number, held: boolean) => void
   /** The bar was taken hold of, or let go. */
   onScrub: (scrubs: boolean) => void
 }
 
-function SeekBar({ video, playing, time, duration, buffered, marks, onScrub }: SeekBarProps) {
+function SeekBar({ video, playing, from, time, duration, buffered, marks, pictureAt, onGo, onScrub }: SeekBarProps) {
   const bar = useRef<HTMLDivElement>(null)
   const [held, setHeld] = useState(false)
   const [pointed, setPointed] = useState<number>()
@@ -243,21 +273,21 @@ function SeekBar({ video, playing, time, duration, buffered, marks, onScrub }: S
   useEffect(() => {
     let frame = 0
     const draw = () => {
-      if (video.current) bar.current?.style.setProperty('--at', share(video.current.currentTime))
+      const now = playing && video.current ? from + video.current.currentTime : time
+      bar.current?.style.setProperty('--at', share(now))
       if (playing) frame = requestAnimationFrame(draw)
     }
     draw()
     return () => cancelAnimationFrame(frame)
-  }, [playing, time, duration])
+  }, [playing, from, time, duration])
 
   const secondsAt = (event: PointerEvent) => {
     const { left, width } = bar.current!.getBoundingClientRect()
     return { seconds: Math.min(1, Math.max(0, (event.clientX - left) / width)) * duration, reach: (MARK_REACH_PX / width) * duration }
   }
-  const go = (seconds: number) => {
-    if (!video.current || !Number.isFinite(video.current.duration)) return
-    seek(video.current, seconds)
-    bar.current?.style.setProperty('--at', share(video.current.currentTime))
+  const go = (seconds: number, isHeld: boolean) => {
+    onGo(seconds, isHeld)
+    bar.current?.style.setProperty('--at', share(seconds))
   }
   const release = () => {
     if (!held) return
@@ -269,9 +299,9 @@ function SeekBar({ video, playing, time, duration, buffered, marks, onScrub }: S
   const onKeyDown = (event: KeyboardEvent) => {
     const steps: Record<string, number> = { ArrowLeft: -KEY_STEP_S, ArrowDown: -KEY_STEP_S, ArrowRight: KEY_STEP_S, ArrowUp: KEY_STEP_S, Home: -Infinity, End: Infinity }
     const step = steps[event.key]
-    if (step === undefined || !video.current) return
+    if (step === undefined) return
     event.preventDefault()
-    go(video.current.currentTime + step)
+    go(Math.min(duration, Math.max(0, time + step)), false)
   }
 
   return (
@@ -293,13 +323,13 @@ function SeekBar({ video, playing, time, duration, buffered, marks, onScrub }: S
         setHeld(true)
         setPointed(seconds)
         onScrub(true)
-        go(marks.find((mark) => Math.abs(mark - seconds) <= reach) ?? seconds)
+        go(marks.find((mark) => Math.abs(mark - seconds) <= reach) ?? seconds, true)
       }}
       onPointerMove={(event) => {
         const { seconds } = secondsAt(event)
         if (held || event.pointerType !== 'touch') setPointed(seconds)
         // A press on a mark stays on it until the pointer really moves.
-        if (held && event.movementX) go(seconds)
+        if (held && event.movementX) go(seconds, true)
       }}
       onPointerUp={release}
       onPointerCancel={release}
@@ -314,7 +344,10 @@ function SeekBar({ video, playing, time, duration, buffered, marks, onScrub }: S
       {marks.map((mark) => <span key={mark} className="absolute top-1/2 h-3 w-1 -translate-1/2 rounded-full bg-[#7db2ff] ring-2 ring-black/40" style={{ left: share(mark) }} />)}
       <span className="absolute top-1/2 left-(--at) size-3 -translate-1/2 rounded-full bg-white shadow transition-[scale] duration-(--quick) group-hover:scale-125 group-data-held:scale-140" />
       {pointed !== undefined && (
-        <span aria-hidden className={cn(GLASS, 'pointer-events-none absolute bottom-full mb-1 -translate-x-1/2 rounded-full px-2 py-0.5 text-xs font-medium tabular-nums')} style={{ left: share(pointed) }}>{timeLabel(pointed)}</span>
+        <span aria-hidden className={cn(GLASS, 'pointer-events-none absolute bottom-full mb-1 -translate-x-1/2 overflow-hidden px-2 py-0.5 text-center text-xs font-medium tabular-nums', pictureAt ? 'w-28 rounded-xl px-0 pt-0' : 'rounded-full')} style={{ left: share(pointed) }}>
+          {pictureAt && <img src={pictureAt(pointed)} alt="" className="mb-0.5 aspect-video w-full object-cover" />}
+          {timeLabel(pointed)}
+        </span>
       )}
     </div>
   )

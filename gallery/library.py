@@ -1,5 +1,7 @@
 import asyncio
 import datetime
+import hashlib
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -8,6 +10,7 @@ from typing import Optional
 from gallery.block_cache import BLOCK_SIZE, BlockCache
 from gallery.caption import parse_caption
 from gallery.clip_store import Clip, ClipStore
+from gallery.joining import JoiningFailed, join
 from gallery.settings import Settings, SettingsStore
 from gallery.telegram_archive import ArchiveUnavailable, ClipDeleted, TelegramArchive
 from gallery.watch_log import WatchLog
@@ -23,6 +26,10 @@ MAX_REMOVED_SHARE = 0.5
 ALWAYS_REMOVABLE = 10
 DELETE_BATCH = 100
 MS_PER_DAY = 24 * 60 * 60 * 1000
+# A joined video is only there for the download that asked for it, and a second try.
+KEEP_JOINED_SECONDS = 30 * 60
+# The clips and what is made of them are both on the disk for a moment.
+ROOM_FOR_JOINING = 3
 
 
 class NotDeleted(Exception):
@@ -72,6 +79,9 @@ class Library:
         self._archive = archive
         self._thumbnail_slots = asyncio.Semaphore(THUMBNAILS_AT_ONCE)
         self._expiring = asyncio.Lock()
+        self._joined = root / "joined"
+        self._joining = asyncio.Lock()
+        self._forget_joined()
 
     @property
     def archive_connected(self) -> bool:
@@ -124,6 +134,42 @@ class Library:
         except Exception:
             logger.exception(f"Could not add message {message_id} to the timeline")
 
+    async def joined(self, clips: list[Clip]) -> Path:
+        """One video of the clips of a visit. What the next clip shows too is left out."""
+        name = hashlib.sha256(" ".join(f"{clip.message_id}_{clip.version}" for clip in clips).encode()).hexdigest()[:16]
+        target = self._joined / f"{name}.mp4"
+        async with self._joining:
+            if target.exists():
+                return target
+            self._forget_joined()
+            if shutil.disk_usage(self.data_dir).free < ROOM_FOR_JOINING * sum(clip.size for clip in clips):
+                raise JoiningFailed("not enough room on the disk")
+            self._joined.mkdir()
+            with tempfile.TemporaryDirectory(dir=self._joined) as folder:
+                parts = []
+                for clip, following in zip(clips, [*clips[1:], None]):
+                    used = min(clip.duration_ms, following.started_at - clip.started_at) if following else clip.duration_ms
+                    if used <= 0:
+                        continue
+                    path = Path(folder, f"{clip.message_id}.mp4")
+                    with path.open("wb") as file:
+                        for index in range((clip.size - 1) // BLOCK_SIZE + 1):
+                            self.cache.prefetch(clip, index + 1)
+                            await asyncio.to_thread(file.write, await self.cache.read(clip, index))
+                    parts.append((path, used / 1000 if used < clip.duration_ms else None))
+                made = Path(folder, "joined.mp4")
+                await asyncio.to_thread(join, parts, made)
+                # Deleted in the meantime.
+                for clip in clips:
+                    if self.store.get(clip.message_id) is None:
+                        raise ClipDeleted(clip.message_id)
+                made.rename(target)
+            asyncio.get_running_loop().call_later(KEEP_JOINED_SECONDS, target.unlink, True)
+        return target
+
+    def _forget_joined(self) -> None:
+        shutil.rmtree(self._joined, ignore_errors=True)
+
     def forget(self, message_id: int) -> None:
         self.store.remove(message_id)
         self._remove_files(message_id)
@@ -131,6 +177,9 @@ class Library:
     def _remove_files(self, message_id: int) -> None:
         self.cache.remove_clip(message_id)
         self.thumbnail_path(message_id).unlink(missing_ok=True)
+        # It may be in one of them.
+        for joined in self._joined.glob("*.mp4"):
+            joined.unlink(missing_ok=True)
 
     async def delete(self, clip: Clip) -> None:
         """Deletes one clip for good, here and on Telegram. Raises if Telegram kept it, and then nothing changes here."""

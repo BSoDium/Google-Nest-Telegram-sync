@@ -2,9 +2,15 @@ import { expect, test } from 'vitest'
 import type { Clip, ClipPage } from './api.ts'
 import { addNewer, addOlder, fromPage, refreshLatest, without } from './timeline.ts'
 
-const clip = (id: number, durationMs = 1000): Clip => ({ id, camera: 'Cam', startedAt: id * 1000, durationMs, size: 1, width: 1920, height: 1080, version: `${durationMs}`, cursor: `${id}` })
+const clip = (id: number, durationMs = 1000): Clip => ({ id, visit: id, camera: 'Cam', startedAt: id * 1000, durationMs, size: 1, width: 1920, height: 1080, version: `${durationMs}`, cursor: `${id}` })
 const page = (ids: number[], more: boolean): ClipPage => ({ clips: ids.map((id) => clip(id)), more })
 const ids = (timeline: { clips: Clip[] }) => timeline.clips.map(({ id }) => id)
+
+test('a visit goes on without its first clip', () => {
+  const whole = fromPage({ clips: [4, 3, 2].map((id) => ({ ...clip(id), visit: 2 })), more: false })
+  expect(without(whole, new Set([2])).clips.map(({ id, visit }) => [id, visit])).toEqual([[4, 3], [3, 3]])
+  expect(without(whole, new Set([3])).clips.map(({ id, visit }) => [id, visit])).toEqual([[4, 2], [2, 2]])
+})
 
 test('pages join on both sides', () => {
   const middle = fromPage(page([6, 5], true), true)

@@ -9,7 +9,7 @@ from gallery.caption import clip_caption, parse_caption
 from gallery.clip_store import REMEMBER_DELETED_MS, ClipStore
 from gallery.library import NotDeleted
 from gallery.telegram_archive import ClipDeleted
-from tests.conftest import VIDEO, make_clip
+from tests.conftest import MINUTE_MS, VIDEO, make_clip
 
 START = datetime.datetime(2026, 7, 1, 21, 30, 5, tzinfo=datetime.timezone.utc)
 
@@ -108,13 +108,14 @@ async def test_nothing_that_was_under_way_brings_a_deleted_clip_back(library, ar
 
 
 async def test_a_bookmark_keeps_a_clip_past_its_age(library, archive):
-    for i in (1, 2):
-        library.store.save(make_clip(i, started_at=i))
+    # The first two are one visit, which is kept as a whole.
+    for i, minutes in ((1, 0), (2, 1), (3, 60)):
+        library.store.save(make_clip(i, started_at=minutes * MINUTE_MS))
     library.store.add_bookmark(1, 500)
     library.settings.change(keep_days=30)
-    assert library.expired(30) == [2]
+    assert library.expired(30) == [3]
     await library.expire()
-    assert (archive.deleted, library.store.message_ids()) == ([2], {1})
+    assert (archive.deleted, library.store.message_ids()) == ([3], {1, 2})
 
 
 def test_bookmarks_from_before_they_had_names_are_kept(tmp_path):

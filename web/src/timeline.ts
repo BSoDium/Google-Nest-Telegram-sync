@@ -17,7 +17,10 @@ export const fromPage = (page: ClipPage, hasNewer = false): Timeline => ({
 
 /** Without the clips that were just deleted. With none left, the list goes back to the latest ones. */
 export function without(timeline: Timeline, ids: ReadonlySet<number>): Timeline {
-  const clips = timeline.clips.filter((clip) => !ids.has(clip.id))
+  const left = timeline.clips.filter((clip) => !ids.has(clip.id))
+  // A visit goes by its first clip, which may have been one of them. The list is newest first, so the last one to be set is the first clip.
+  const first = new Map(left.map((clip) => [clip.visit, clip.id]))
+  const clips = left.map((clip) => (ids.has(clip.visit) ? { ...clip, visit: first.get(clip.visit)! } : clip))
   return { ...timeline, clips, hasNewer: clips.length > 0 && timeline.hasNewer }
 }
 

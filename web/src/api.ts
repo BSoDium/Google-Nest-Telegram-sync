@@ -5,6 +5,8 @@ const ANSWER_TIMEOUT_MS = 12_000
 
 export interface Clip {
   id: number
+  /** The first clip of the visit it belongs to. */
+  visit: number
   camera: string
   startedAt: number
   durationMs: number
@@ -23,7 +25,10 @@ export interface ClipPage {
 
 export interface Day {
   date: string
+  /** When its clips start. */
   minutes: number[]
+  /** When its visits start, which are what is counted. */
+  visits: number[]
 }
 
 /** Its first and last minute of the day, and what the camera was. */
@@ -171,6 +176,8 @@ export async function changeSettings(changes: SettingChanges, confirmedDeletes =
 }
 
 export const videoUrl = (clip: Clip) => `/api/clips/${clip.id}/video?v=${clip.version}`
+/** All clips of a visit as one video. */
+export const visitVideoUrl = (visit: number) => `/api/visits/${visit}/video`
 export const thumbnailUrl = (clip: Clip) => `/api/clips/${clip.id}/thumbnail?v=${clip.version}`
 
 export interface Camera {

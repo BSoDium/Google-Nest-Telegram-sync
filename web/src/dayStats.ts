@@ -14,7 +14,7 @@ export function withEmptyDays(days: Day[], until: string): Day[] {
   const known = new Map(days.map((day) => [day.date, day]))
   const all: Day[] = []
   for (let date = until > days[0].date ? until : days[0].date; date >= first; date = shift(date, -1)) {
-    all.push(known.get(date) ?? { date, minutes: [] })
+    all.push(known.get(date) ?? { date, minutes: [], visits: [] })
   }
   return all
 }
@@ -23,7 +23,7 @@ export function withEmptyDays(days: Day[], until: string): Day[] {
 export function usualCount(days: Day[], date: string, byMinute = Infinity): number | undefined {
   const counts = days
     .filter((day) => day.date < date && day.date >= shift(date, -COMPARED_DAYS))
-    .map((day) => day.minutes.filter((minute) => minute <= byMinute).length)
+    .map((day) => day.visits.filter((minute) => minute <= byMinute).length)
     .sort((a, b) => a - b)
   if (counts.length < ENOUGH_DAYS) return undefined
   const middle = counts.length >> 1

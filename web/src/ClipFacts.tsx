@@ -1,14 +1,15 @@
-import type { Clip } from './api.ts'
 import { gapLabel } from './dayStats.ts'
 import { sizeLabel } from './format.ts'
 import { durationLabel } from './time.ts'
+import { clipsOf, type Visit } from './visits.ts'
 
-export function ClipFacts({ clip, previous }: { clip: Clip; previous: Clip | undefined }) {
+export function ClipFacts({ visit, previous }: { visit: Visit; previous: Visit | undefined }) {
+  const [{ clip }] = visit.parts
   const facts: [string, string | undefined][] = [
-    ['Length', durationLabel(clip.durationMs)],
-    ['Since the last clip', previous && gapLabel(clip.startedAt - previous.startedAt - previous.durationMs)],
+    ['Length', durationLabel(visit.durationMs)],
+    ['Since the last clip', previous && gapLabel(visit.startedAt - previous.endedAt)],
     ['Resolution', clip.width && clip.height ? `${clip.width} × ${clip.height}` : undefined],
-    ['Size', sizeLabel(clip.size)],
+    ['Size', sizeLabel(clipsOf(visit).reduce((sum, { size }) => sum + size, 0))],
   ]
   return <FactList facts={facts} />
 }

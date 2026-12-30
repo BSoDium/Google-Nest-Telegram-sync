@@ -5,6 +5,7 @@ import { nearestMinute, usualCount } from './dayStats.ts'
 import { clipCount } from './format.ts'
 import { FADE_OUT, POP } from './motion.ts'
 import { dayLabel, durationLabel, hourLabel, minuteLabel, type Clock } from './time.ts'
+import { clipsOf, type Visit } from './visits.ts'
 import { blindAround, watchLabel, type Blind } from './watch.ts'
 import { WatchLanes } from './WatchLanes.tsx'
 
@@ -31,8 +32,8 @@ interface Props {
   date: string
   /** All days without gaps, newest first. */
   days: Day[]
-  /** The clips of this day that are loaded. */
-  clips: Clip[]
+  /** The visits of this day that are loaded. */
+  visits: Visit[]
   bookmarked: ReadonlySet<number>
   cameras: CameraWatch[]
   clock: Clock
@@ -45,11 +46,12 @@ interface Props {
 }
 
 /** A day from midnight to midnight. Pointing at it shows the closest clip, and a click plays it. The pictures below it do the same for a keyboard. */
-export function DayTimeline({ date, days, clips, bookmarked, cameras, clock, activeMinute, live, explained, onPick }: Props) {
+export function DayTimeline({ date, days, visits, bookmarked, cameras, clock, activeMinute, live, explained, onPick }: Props) {
   const [pointed, setPointed] = useState<number>()
   const [pointedBlind, setPointedBlind] = useState<Blind>()
   const today = clock.dayOf(Date.now())
-  const minutes = days.find((day) => day.date === date)?.minutes ?? []
+  const { minutes, visits: starts } = days.find((day) => day.date === date) ?? { minutes: [], visits: [] }
+  const clips = useMemo(() => visits.flatMap(clipsOf), [visits])
   const byMinute = useMemo(() => {
     const longest = new Map<number, Clip>()
     for (const clip of clips) {
@@ -62,6 +64,7 @@ export function DayTimeline({ date, days, clips, bookmarked, cameras, clock, act
   const until = date === today ? clock.minuteOfDay(Date.now()) : MINUTES_PER_DAY
   const usual = usualCount(days, date, date === today ? until : undefined)
   const pointedClip = pointed === undefined ? undefined : byMinute.get(pointed)
+  const pointedVisit = pointedClip && visits.find(({ id }) => id === pointedClip.visit)
 
   const watched = watchLabel(cameras, date, until)
 
@@ -82,7 +85,7 @@ export function DayTimeline({ date, days, clips, bookmarked, cameras, clock, act
       <header className="mb-2 flex items-baseline gap-3">
         <h2 className="font-semibold">{dayLabel(date, today)}</h2>
         <p className="text-sm text-muted tabular-nums">
-          {clipCount(minutes.length)}{usual !== undefined && `, usually ${usual || 'none'}${date === today ? ' by now' : ''}`}{watched && `, ${watched}`}
+          {clipCount(starts.length)}{usual !== undefined && `, usually ${usual || 'none'}${date === today ? ' by now' : ''}`}{watched && `, ${watched}`}
         </p>
         {explained && <p className="ml-auto text-sm text-muted">Taller marks are longer clips</p>}
       </header>
@@ -138,7 +141,7 @@ export function DayTimeline({ date, days, clips, bookmarked, cameras, clock, act
             </span>
             <span className="flex justify-between px-2.5 py-1.5 text-sm tabular-nums">
               <span className="font-medium">{minuteLabel(pointed)}</span>
-              {pointedClip && <span className="text-muted">{durationLabel(pointedClip.durationMs)}</span>}
+              {pointedVisit && <span className="text-muted">{durationLabel(pointedVisit.durationMs)}</span>}
             </span>
           </div>
         )}
