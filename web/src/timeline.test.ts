@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Clip, ClipPage } from './api.ts'
-import { addNewer, addOlder, fromPage, refreshLatest } from './timeline.ts'
+import { addNewer, addOlder, fromPage, refreshLatest, without } from './timeline.ts'
 
 const clip = (id: number, durationMs = 1000): Clip => ({ id, camera: 'Cam', startedAt: id * 1000, durationMs, size: 1, width: 1920, height: 1080, version: `${durationMs}`, cursor: `${id}` })
 const page = (ids: number[], more: boolean): ClipPage => ({ clips: ids.map((id) => clip(id)), more })
@@ -29,4 +29,11 @@ test('a refresh starts over rather than leaving a hole', () => {
 test('a refresh that holds every clip replaces the list', () => {
   expect(ids(refreshLatest(fromPage(page([3, 2, 1], false)), page([3], false)))).toEqual([3])
   expect(ids(refreshLatest(fromPage(page([3], false)), page([], false)))).toEqual([])
+})
+
+test('deleted clips leave the list, which goes back to the latest ones once it is empty', () => {
+  const jumped = fromPage(page([3, 2, 1], true), true)
+  expect(ids(without(jumped, new Set([3, 1])))).toEqual([2])
+  expect(without(jumped, new Set([3, 1])).hasNewer).toBe(true)
+  expect(without(jumped, new Set([1, 2, 3]))).toMatchObject({ clips: [], hasNewer: false })
 })

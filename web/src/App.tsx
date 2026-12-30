@@ -1,6 +1,6 @@
 import { Settings2 } from 'lucide-react'
 import { animate, motion } from 'motion/react'
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { CrossFade } from '@/components/CrossFade'
 import { GlassPill } from '@/components/GlassPill'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
@@ -10,7 +10,7 @@ import { followScrolling, pageChanged } from '@/lib/redrawGlass'
 import { useSolidGlass } from '@/lib/solidGlass'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useStableCallback } from '@/lib/useStableCallback'
-import { deleteClip, type Clip } from './api.ts'
+import { deleteClips, type Clip } from './api.ts'
 import { ClipFacts } from './ClipFacts.tsx'
 import { ClipList } from './ClipList.tsx'
 import { CoverPage, CoverPanel } from './CoverPage.tsx'
@@ -23,12 +23,14 @@ import { FADE_IN, FADE_OUT } from './motion.ts'
 import { Player } from './Player.tsx'
 import { usePlayNext } from './preferences.ts'
 import { ProfileMenu, useMe } from './ProfileMenu.tsx'
+import { SelectionBar } from './SelectionBar.tsx'
 import { SettingsPage } from './SettingsPage.tsx'
 import { TabBar } from './TabBar.tsx'
 import { createClock, dayLabel } from './time.ts'
 import { UpdateNotice } from './UpdateNotice.tsx'
 import { useBookmarks } from './useBookmarks.ts'
 import { useSection } from './useSection.ts'
+import { useSelection } from './useSelection.ts'
 import { useServerSettings } from './useServerSettings.ts'
 import { useTimeline } from './useTimeline.ts'
 
@@ -75,7 +77,7 @@ export function App() {
   const [waits, setWaits] = useState<number>()
   /** On a large screen, where they take the place of the chart of all days. */
   const [showsBookmarks, setShowsBookmarks] = useState(false)
-  const [deleting, setDeleting] = useState<Clip>()
+  const [deleting, setDeleting] = useState<Clip[]>()
   const scroller = useRef<HTMLDivElement>(null)
   const tabs = useRef<HTMLDivElement>(null)
   // Fades the list by covering it: the glass above keeps a picture of the list, which would be a faded one.
@@ -89,6 +91,7 @@ export function App() {
   const clock = useMemo(() => (timezone ? createClock(timezone) : undefined), [timezone])
 
   const clips = timeline?.clips ?? []
+  const selection = useSelection(clips, deleting !== undefined)
   const position = chosen ? clips.findIndex((clip) => clip.id === chosen.id) : 0
   // The list has the longer version of a clip that grew, but swapping it in would interrupt playback.
   const shown = chosen ?? clips[0]
@@ -99,6 +102,10 @@ export function App() {
     setMoment(position === undefined ? undefined : { position })
     setWaits(undefined)
     setUnseen((ids) => (ids.has(clip.id) ? new Set([...ids].filter((id) => id !== clip.id)) : ids))
+  })
+
+  const pressClip = useStableCallback((clip: Clip, event: MouseEvent) => {
+    if (!selection.press(clip, event)) play(clip)
   })
 
   // After rendering, since the chosen clip may be on a page that was only just added.
@@ -183,6 +190,17 @@ export function App() {
     scroller.current?.scrollTo({ top: 0 })
   }
 
+  const goToNewest = () => {
+    if (overview?.days.length) void pickDay(overview.days[0].date)
+  }
+
+  /** Like in other apps, the open tab leads back to its top. */
+  const backToTop = () => {
+    if (section !== 'clips') return
+    if (timeline?.hasNewer) return goToNewest()
+    scroller.current?.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+  }
+
   /** Plays the clip that `matches`, once the list has gone back as far as `day` for it. */
   const playFrom = async (day: string, matches: (clip: Clip) => boolean, isPast: (clip: Clip) => boolean, position?: number) => {
     const listed = clips.find(matches)
@@ -243,15 +261,24 @@ export function App() {
     })
   }
 
-  const confirmDelete = async (clip: Clip) => {
-    await deleteClip(clip.id)
-    const at = clips.findIndex(({ id }) => id === clip.id)
-    const next = clips[at + 1] ?? clips[at - 1]
-    setChosen(next)
-    setMoment(undefined)
-    setWaits(next?.id)
-    remove(clip.id)
-    bookmarks.reload()
+  /** Rejects if some are still there, which stay selected. */
+  const confirmDelete = async (unwanted: Clip[]) => {
+    const gone = await deleteClips(unwanted.map(({ id }) => id))
+    if (gone.size) {
+      if (shown && gone.has(shown.id)) {
+        const at = clips.findIndex(({ id }) => id === shown.id)
+        const next = clips.slice(at + 1).find(({ id }) => !gone.has(id)) ?? clips.slice(0, Math.max(0, at)).reverse().find(({ id }) => !gone.has(id))
+        setChosen(next)
+        setMoment(undefined)
+        setWaits(next?.id)
+      }
+      remove(gone)
+      selection.leaveOut(gone)
+      bookmarks.reload()
+    }
+    if (gone.size === unwanted.length) return
+    setDeleting(unwanted.filter(({ id }) => !gone.has(id)))
+    throw new Error('Some clips were not deleted')
   }
 
   const pickClip = useStableCallback((day: string, minute?: number) => void pickMoment(day, minute))
@@ -272,6 +299,8 @@ export function App() {
   const closePanel = useStableCallback(() => go(live ? 'live' : 'clips'))
   const settings = <SettingsPage server={server} playNext={playNext} onPlayNextChange={setPlayNext} onBack={isDesktop ? closePanel : undefined} panel={isDesktop} onClipsDeleted={() => void refresh()} />
   const back = isDesktop ? () => go('clips') : undefined
+  const selected = selection.picked && [...selection.picked.values()]
+  const selectionBar = selected && <SelectionBar count={selected.length} onDelete={overview?.archiveConnected ? () => setDeleting(selected) : undefined} onCancel={selection.end} />
   // Keyed, so that it stays the same one when the clips have loaded: the tab bar would otherwise start over.
   const around = (
     <Fragment key="around">
@@ -285,16 +314,21 @@ export function App() {
       <CoverPanel open={panel} shown={alreadyShown} label="Settings" onClose={closePanel}>{settings}</CoverPanel>
       <UpdateNotice />
       <DeleteClipDialog
-        clip={deleting && clock && `${dayLabel(clock.dayOf(deleting.startedAt), clock.dayOf(Date.now()))}, ${clock.timeWithSeconds(deleting.startedAt)}`}
+        what={deleting && clock && (deleting.length > 1 ? deleting.length : `${dayLabel(clock.dayOf(deleting[0].startedAt), clock.dayOf(Date.now()))}, ${clock.timeWithSeconds(deleting[0].startedAt)}`)}
+        bookmarked={deleting?.filter(({ id }) => bookmarks.bookmarked.has(id)).length ?? 0}
         onClose={() => setDeleting(undefined)}
         onConfirm={() => confirmDelete(deleting!)}
       />
       {!isDesktop && (
         // Left out of each other's picture: the two lie side by side, and drawing one glass into another is the slowest part of it.
         <div ref={tabs} data-glass-skip="" className="tabs pointer-events-none fixed bottom-(--floating-bottom) z-40 flex items-end justify-center gap-2 *:pointer-events-auto">
-          <TabBar section={section} onChange={go} />
-          {/* Its place is kept, or the bar would move once it is known who is signed in. */}
-          <div className="size-[62px] shrink-0">{profile && <div className="appear">{profile}</div>}</div>
+          {selectionBar && section === 'clips' ? selectionBar : (
+            <>
+              <TabBar section={section} onChange={go} onAgain={backToTop} />
+              {/* Its place is kept, or the bar would move once it is known who is signed in. */}
+              <div className="size-[62px] shrink-0">{profile && <div className="appear">{profile}</div>}</div>
+            </>
+          )}
         </div>
       )}
       <GlassToaster side="top" align="center" gather={!solid} {...(solid ? SOLID_PANEL_GLASS : { tint: OVERLAY_TINT })} />
@@ -340,7 +374,9 @@ export function App() {
       bookmarks={bookmarks.of(shown.id)}
       onBookmark={(position, on) => bookmark(shown, position, on)}
       onShowBookmarks={findBookmarks}
-      onDelete={() => setDeleting(shown)}
+      onSelect={() => selection.start()}
+      onAllSeen={unseen.size ? () => setUnseen(new Set()) : undefined}
+      onDelete={() => setDeleting([shown])}
       covered={covered || live || deleting !== undefined}
       archiveConnected={overview.archiveConnected}
       onOlder={older && (() => play(older))}
@@ -349,7 +385,7 @@ export function App() {
       facts={isDesktop && <ClipFacts clip={shown} previous={older} />}
     />
   )
-  const list = <ClipList timeline={timeline} overview={overview} clock={clock} selected={shown} live={live} failed={failed} unseen={unseen} bookmarked={bookmarks.bookmarked} onSelect={play} onOlder={loadOlder} onNewer={loadNewer} onPick={isDesktop ? pickClip : undefined} />
+  const list = <ClipList timeline={timeline} overview={overview} clock={clock} selected={shown} live={live} failed={failed} unseen={unseen} bookmarked={bookmarks.bookmarked} picked={selection.picked} onPress={pressClip} onHold={selection.start} onOlder={loadOlder} onNewer={loadNewer} onNewest={goToNewest} onPick={isDesktop ? pickClip : undefined} />
   // Fades the list without fading what glass pictures.
   const listVeil = <div ref={veil} aria-hidden data-glass-skip="" className="pointer-events-none absolute inset-0 z-10 bg-background opacity-0" />
 
@@ -369,6 +405,7 @@ export function App() {
               <div className="relative isolate -mx-4 -mt-3 min-h-0 flex-1">
                 <div ref={scroller} data-scroller className="h-full overflow-y-auto">{list}</div>
                 {listVeil}
+                {selectionBar && <div data-glass-skip="" className="pointer-events-none absolute inset-x-4 bottom-1 z-30 flex justify-center *:pointer-events-auto">{selectionBar}</div>}
                 {/* A day that is pushed out fades away instead of being cut off. */}
                 <div aria-hidden data-glass-skip="" className="pointer-events-none absolute inset-x-0 top-0 z-30 h-3 bg-linear-to-b from-background to-transparent" />
               </div>

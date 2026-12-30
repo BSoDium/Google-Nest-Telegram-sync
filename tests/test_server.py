@@ -231,6 +231,33 @@ async def test_a_clip_that_could_not_be_deleted_stays(client, library, archive, 
     assert library.store.get(1)
 
 
+async def test_several_clips_are_deleted_at_once_except_those_that_telegram_keeps(client, library, archive):
+    for i in (1, 2, 3, 4):
+        library.store.save(make_clip(i))
+        archive.listed[i] = object()
+    archive.undeletable = {2}
+    answer = await client.post("/api/clips/delete", json={"ids": [1, 2, 3, 3, 99]})
+    assert (answer.status, await answer.json()) == (200, {"kept": [2]})
+    assert (archive.deleted, library.store.message_ids()) == ([1, 2, 3], {2, 4})
+
+
+@pytest.mark.parametrize("body", [{}, [], {"ids": 1}, {"ids": ["1"]}, {"ids": [True]}, {"ids": [2 ** 63]}, {"ids": list(range(1, 102))}])
+async def test_an_unclear_deletion_deletes_nothing(client, library, archive, body):
+    library.store.save(make_clip(1))
+    assert (await client.post("/api/clips/delete", json=body)).status == 400
+    assert library.store.get(1) and not archive.deleted
+
+
+async def test_several_clips_stay_without_telegram(client, library, archive):
+    async def fail(_ids):
+        raise ArchiveUnavailable()
+
+    archive.delete = fail
+    library.store.save(make_clip(1))
+    assert (await client.post("/api/clips/delete", json={"ids": [1]})).status == 409
+    assert library.store.get(1)
+
+
 async def test_other_sites_cannot_delete(client, library):
     library.store.save(make_clip(1))
     assert (await client.delete("/api/clips/1", headers={"Sec-Fetch-Site": "cross-site"})).status == 403

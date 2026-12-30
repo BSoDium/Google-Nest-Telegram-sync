@@ -14,7 +14,7 @@ from gallery.block_cache import BLOCK_SIZE
 from gallery.camera_switch import CameraOffline, CameraSwitch, SwitchFailed
 from gallery.clip_store import Clip
 from gallery.identity import IDENTITY_HEADER, signed_in_user
-from gallery.library import Library, NotDeleted
+from gallery.library import DELETE_BATCH, Library, NotDeleted
 from gallery.live_view import AccessExpired, CameraUnavailable, LiveView, LiveViewFailed
 from gallery.settings import InvalidSetting
 from gallery.telegram_archive import ArchiveUnavailable, ClipDeleted
@@ -170,20 +170,45 @@ def _requested_clip(request: web.Request) -> Clip:
     return clip
 
 
+@contextmanager
+def _deletion_errors():
+    """Never a 502, 503 or 504: those are how the app recognises that this server itself is down."""
+    try:
+        yield
+    except ArchiveUnavailable:
+        raise web.HTTPConflict(text="Telegram is not connected")
+    except Exception as error:
+        logger.warning(f"Could not delete from Telegram: {error!r}")
+        raise web.HTTPFailedDependency(text="Telegram did not delete it")
+
+
 async def delete_clip(request: web.Request) -> web.Response:
-    """Failures are never a 502, 503 or 504: those are how the app recognises that this server itself is down."""
     library = request.app[LIBRARY]
     clip = library.store.get(int(request.match_info["id"]))
     # Already gone is as good as deleted.
     if clip:
-        try:
+        with _deletion_errors():
             await library.delete(clip)
-        except ArchiveUnavailable:
-            raise web.HTTPConflict(text="Telegram is not connected")
-        except Exception as error:
-            logger.warning(f"Could not delete message {clip.message_id}: {error!r}")
-            raise web.HTTPFailedDependency(text="Telegram did not delete the clip")
     return web.Response(status=204)
+
+
+async def delete_clips(request: web.Request) -> web.Response:
+    """Answers with the ones that Telegram kept."""
+    library = request.app[LIBRARY]
+    try:
+        ids = (await request.json())["ids"]
+        valid = isinstance(ids, list) and len(ids) <= DELETE_BATCH and all(type(i) is int and 0 < i < 2 ** 63 for i in ids)
+    except (ValueError, KeyError, TypeError):
+        valid = False
+    if not valid:
+        raise web.HTTPBadRequest(text="the clips to delete could not be read")
+    # Already gone is as good as deleted.
+    clips = [clip for clip in map(library.store.get, dict.fromkeys(ids)) if clip]
+    kept: set[int] = set()
+    if clips:
+        with _deletion_errors():
+            kept = await library.delete_all(clips)
+    return web.json_response({"kept": sorted(kept)}, headers={"Cache-Control": "no-store"})
 
 
 async def forget_footage(_request: web.Request) -> web.Response:
@@ -502,6 +527,7 @@ def create_app(library: Library, allowed_logins: list[str], web_dir: str, live: 
         web.put("/api/camera", switch_camera),
         web.delete("/api/device-cache", forget_footage),
         web.get("/api/bookmarks", list_bookmarks),
+        web.post("/api/clips/delete", delete_clips),
         web.delete(r"/api/clips/{id:\d{1,15}}", delete_clip),
         web.put(r"/api/clips/{id:\d{1,15}}/bookmarks/{position:\d{1,9}}", add_bookmark),
         web.delete(r"/api/clips/{id:\d{1,15}}/bookmarks/{position:\d{1,9}}", remove_bookmark),

@@ -50,28 +50,33 @@ function DeleteQuestion({ open, title, description, keep, onClose, onConfirm }: 
 }
 
 interface ClipProps {
-  /** Which clip, in words. Undefined while there is nothing to ask. */
-  clip: string | undefined
+  /** Which clip, in words, or how many. Undefined while there is nothing to ask. */
+  what: string | number | undefined
+  /** How many of them have a bookmark, which should have kept them. */
+  bookmarked: number
   onClose: () => void
   onConfirm: () => Promise<void>
 }
 
-export function DeleteClipDialog({ clip, onClose, onConfirm }: ClipProps) {
+export function DeleteClipDialog({ what, bookmarked, onClose, onConfirm }: ClipProps) {
   // Still written on the dialog while it fades out.
-  const last = useRef('')
-  if (clip) last.current = clip
+  const last = useRef<{ what: string | number; bookmarked: number }>({ what: '', bookmarked: 0 })
+  if (what !== undefined) last.current = { what, bookmarked }
+  const shown = last.current
+  const several = typeof shown.what === 'number'
   return (
     <DeleteQuestion
-      open={clip !== undefined}
-      title="Delete this clip?"
+      open={what !== undefined}
+      title={typeof shown.what === 'number' ? `Delete ${clipCount(shown.what)}?` : 'Delete this clip?'}
       description={
         <>
-          <span className="block font-medium text-foreground">{last.current}</span>
-          It will be deleted from Telegram, the server and the devices that played it, and can't be brought back.
+          {!several && <span className="block font-medium text-foreground">{shown.what}</span>}
+          {several && shown.bookmarked > 0 && <span className="block font-medium text-foreground">{shown.bookmarked === 1 ? 'One of them has a bookmark.' : `${shown.bookmarked} of them have a bookmark.`}</span>}
+          {several ? 'They' : 'It'} will be deleted from Telegram, the server and the devices that played {several ? 'them' : 'it'}, and can't be brought back.
           <span className="mt-2 block">Google Home keeps its own copy until it expires. To remove it sooner, delete the camera's video history there.</span>
         </>
       }
-      keep="Keep it"
+      keep={several ? 'Keep them' : 'Keep it'}
       onClose={onClose}
       onConfirm={onConfirm}
     />
