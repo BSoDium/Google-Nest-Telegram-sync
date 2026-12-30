@@ -116,10 +116,27 @@ export async function fetchBackTo(day: string, reached: (clip: Clip) => boolean)
   return { clips, more: page.more }
 }
 
-/** Deletes it from Telegram and the server, or rejects and changes nothing. */
-export async function deleteClip(id: number): Promise<void> {
-  const response = await ask(`/api/clips/${id}`, { method: 'DELETE' })
-  if (!response.ok) throw new Error(`Deleting clip ${id} answered ${response.status}`)
+/** The server takes no more at once. */
+const DELETE_AT_ONCE = 100
+
+/** Deletes them from Telegram and the server. Resolves to the ones that are gone, which can be fewer. */
+export async function deleteClips(ids: number[]): Promise<Set<number>> {
+  const gone = new Set<number>()
+  for (let from = 0; from < ids.length; from += DELETE_AT_ONCE) {
+    const some = ids.slice(from, from + DELETE_AT_ONCE)
+    try {
+      const { kept } = await getJson<{ kept: number[] }>('/api/clips/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: some }),
+      })
+      for (const id of some) if (!kept.includes(id)) gone.add(id)
+    } catch (error) {
+      console.warn('Could not delete the clips', error)
+      break
+    }
+  }
+  return gone
 }
 
 /** The answer has this browser drop the footage it keeps. */

@@ -1,5 +1,5 @@
-import { Bookmark, VideoOff } from 'lucide-react'
-import { memo, useState } from 'react'
+import { Bookmark, Check, VideoOff } from 'lucide-react'
+import { memo, useState, type MouseEvent } from 'react'
 import { NewBadge } from './NewBadge.tsx'
 import { thumbnailUrl, type Clip } from './api.ts'
 import { durationLabel, type Clock } from './time.ts'
@@ -14,10 +14,20 @@ export interface ClipItemProps {
   /** It arrived and hasn't been opened yet. */
   unseen: boolean
   bookmarked: boolean
-  onSelect: (clip: Clip) => void
+  /** Whether it is one of those selected. Undefined while clips aren't being selected. */
+  picked: boolean | undefined
+  onPress: (clip: Clip, event: MouseEvent) => void
+  onHold: (clip: Clip) => void
 }
 
-export function ClipPicture({ clip, bookmarked = false, className }: { clip: Clip; bookmarked?: boolean; className: string }) {
+/** What a finger that stays on a clip does. Phones announce it as asking for a menu, which would be the picture's own. */
+export const holds = (event: MouseEvent, act: () => void) => {
+  if ((event.nativeEvent as PointerEvent).pointerType !== 'touch') return
+  event.preventDefault()
+  act()
+}
+
+export function ClipPicture({ clip, bookmarked = false, picked, className }: { clip: Clip; bookmarked?: boolean; picked?: boolean; className: string }) {
   const [noThumbnail, setNoThumbnail] = useState(false)
   return (
     <span className={`relative flex aspect-video items-center justify-center overflow-hidden rounded-lg bg-surface text-muted ${className}`}>
@@ -31,6 +41,11 @@ export function ClipPicture({ clip, bookmarked = false, className }: { clip: Cli
           <Bookmark aria-label="Bookmarked" className="size-3 fill-current" />
         </span>
       )}
+      {picked !== undefined && (
+        <span data-picked={picked || undefined} className="appear absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-full border-2 border-white bg-black/35 text-transparent shadow transition-colors duration-(--quick) data-picked:bg-brand-strong data-picked:text-white">
+          <Check aria-hidden className="size-3.5" strokeWidth={3.5} />
+        </span>
+      )}
       <span className="absolute right-1 bottom-1 rounded bg-black/70 px-1 text-xs text-white tabular-nums">{durationLabel(clip.durationMs)}</span>
     </span>
   )
@@ -41,17 +56,19 @@ function showIfLoaded(image: HTMLImageElement | null) {
   if (image?.complete && image.naturalWidth > 0) image.dataset.loaded = ''
 }
 
-export const ClipRow = memo(function ClipRow({ clip, clock, showCamera, selected, arrived, unseen, bookmarked, onSelect }: ClipItemProps) {
+export const ClipRow = memo(function ClipRow({ clip, clock, showCamera, selected, arrived, unseen, bookmarked, picked, onPress, onHold }: ClipItemProps) {
   return (
     <li className={`clip-row ${arrived ? 'clip-arrives' : ''}`}>
       <button
         type="button"
         id={`clip-${clip.id}`}
         aria-current={selected || undefined}
-        onClick={() => onSelect(clip)}
+        aria-pressed={picked}
+        onClick={(event) => onPress(clip, event)}
+        onContextMenu={(event) => holds(event, () => onHold(clip))}
         className="flex w-full items-center gap-4 px-4 py-1.5 text-left transition-colors duration-(--quick) hover:bg-surface aria-[current]:bg-surface"
       >
-        <ClipPicture clip={clip} bookmarked={bookmarked} className="w-34 shrink-0" />
+        <ClipPicture clip={clip} bookmarked={bookmarked} picked={picked} className="w-34 shrink-0" />
         <span className="min-w-0">
           <span className={`block text-xl font-medium tabular-nums transition-colors duration-(--quick) ${selected ? 'text-brand' : ''}`}>{clock.time(clip.startedAt)}</span>
           {showCamera && <span className="block truncate text-sm text-muted">{clip.camera}</span>}

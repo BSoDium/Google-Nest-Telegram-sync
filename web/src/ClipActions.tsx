@@ -1,8 +1,9 @@
-import { Bookmark, BookmarkCheck, ChevronDown, ChevronUp, Download, Ellipsis, Trash2 } from 'lucide-react'
+import { Bookmark, BookmarkCheck, CheckCheck, ChevronDown, ChevronUp, CircleCheck, Download, Ellipsis, Share2, Trash2 } from 'lucide-react'
 import { Menu } from '@ui-sdk/react/menu'
 import { useState, type ReactNode } from 'react'
+import { canShareVideos, shareVideo } from './shareVideo.ts'
 import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from '@/components/liquid-glass/glass-button-group'
-import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger } from '@/components/liquid-glass/glass-dropdown-menu'
+import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuSeparator, GlassDropdownMenuTrigger } from '@/components/liquid-glass/glass-dropdown-menu'
 import { useSolidGlass } from '@/lib/solidGlass'
 import { cn } from '@/lib/utils'
 
@@ -17,6 +18,9 @@ interface Props {
   marked: boolean
   onMark: () => void
   onShowBookmarks: () => void
+  onSelect: () => void
+  /** Undefined while no clip is marked as new. */
+  onAllSeen: (() => void) | undefined
   onNewer: (() => void) | undefined
   onOlder: (() => void) | undefined
   /** Undefined while Telegram, which has the clip, is not connected. */
@@ -25,7 +29,7 @@ interface Props {
 
 export const markLabel = (marked: boolean) => (marked ? 'Remove bookmark' : 'Bookmark this moment')
 
-export function ClipActions({ downloadUrl, fileName, marked, onMark, onShowBookmarks, onOlder, onNewer, onDelete }: Props) {
+export function ClipActions({ downloadUrl, fileName, marked, onMark, onShowBookmarks, onSelect, onAllSeen, onOlder, onNewer, onDelete }: Props) {
   const solid = useSolidGlass()
   // The menu lines up with all of the buttons, not only with the one that opens it.
   const [bar, setBar] = useState<HTMLDivElement | null>(null)
@@ -38,6 +42,10 @@ export function ClipActions({ downloadUrl, fileName, marked, onMark, onShowBookm
   // An array rather than a fragment: the kit brings in one child after another.
   const items = [
     <GlassDropdownMenuItem key="bookmarks" onSelect={onShowBookmarks}><BookmarkCheck aria-hidden />All bookmarks</GlassDropdownMenuItem>,
+    <GlassDropdownMenuItem key="select" onSelect={onSelect}><CircleCheck aria-hidden />Select clips</GlassDropdownMenuItem>,
+    onAllSeen && <GlassDropdownMenuItem key="seen" onSelect={onAllSeen}><CheckCheck aria-hidden />Mark all as seen</GlassDropdownMenuItem>,
+    <GlassDropdownMenuSeparator key="line" />,
+    canShareVideos && <GlassDropdownMenuItem key="share" onSelect={() => void shareVideo(downloadUrl, fileName)}><Share2 aria-hidden />Share</GlassDropdownMenuItem>,
     <GlassDropdownMenuItem key="download" onSelect={() => download(downloadUrl, fileName)}><Download aria-hidden />Download</GlassDropdownMenuItem>,
     <GlassDropdownMenuItem key="delete" destructive disabled={!onDelete} onSelect={onDelete} className="data-disabled:opacity-40"><Trash2 aria-hidden />Delete clip</GlassDropdownMenuItem>,
   ]

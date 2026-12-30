@@ -123,6 +123,9 @@ export function SettingsPage({ server, playNext, onPlayNextChange, onBack, panel
   const telegramDays = settings.telegramKeepDays
   const telegramIsShorter = telegramDays !== null && (settings.keepDays === null || settings.keepDays > telegramDays)
 
+  // It deletes bookmarked clips too, which this app would have kept.
+  const telegramEndsBookmarks = telegramDays !== null && !telegramIsShorter
+
   const wide = panel ? 'col-span-2' : undefined
 
   return (
@@ -164,6 +167,11 @@ export function SettingsPage({ server, playNext, onPlayNextChange, onBack, panel
                     <Reveal show={telegramIsShorter} marginTop="0.5rem">
                       <FieldNote tone="caution">
                         Your Telegram channel deletes clips after {keepLabel(telegramDays)} by itself. To keep new clips longer, turn off auto-delete in the channel's settings on Telegram.
+                      </FieldNote>
+                    </Reveal>
+                    <Reveal show={telegramEndsBookmarks} marginTop="0.5rem">
+                      <FieldNote tone="caution">
+                        Telegram still deletes every clip after {keepLabel(telegramDays)}, bookmarked ones too, until you turn off auto-delete in the channel's settings there.
                       </FieldNote>
                     </Reveal>
                   </Row>

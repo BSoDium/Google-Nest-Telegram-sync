@@ -134,15 +134,23 @@ class Library:
 
     async def delete(self, clip: Clip) -> None:
         """Deletes one clip for good, here and on Telegram. Raises if Telegram kept it, and then nothing changes here."""
+        if await self.delete_all([clip]):
+            raise NotDeleted(clip.message_id)
+
+    async def delete_all(self, clips: list[Clip]) -> set[int]:
+        """Deletes up to `DELETE_BATCH` clips for good, here and on Telegram. Returns those that Telegram kept, which stay here too."""
         if self._archive is None:
             raise ArchiveUnavailable()
-        await self._archive.delete([clip.message_id])
+        ids = [clip.message_id for clip in clips]
+        await self._archive.delete(ids)
         # Telegram answers without an error for messages that it kept.
-        if await self._archive.messages([clip.message_id]):
-            raise NotDeleted(clip.message_id)
-        self.store.remove_for_good(clip, _now_ms())
-        self._remove_files(clip.message_id)
-        logger.info(f"Deleted message {clip.message_id}, as asked in the app")
+        kept = set(await self._archive.messages(ids))
+        for clip in clips:
+            if clip.message_id not in kept:
+                self.store.remove_for_good(clip, _now_ms())
+                self._remove_files(clip.message_id)
+                logger.info(f"Deleted message {clip.message_id}, as asked in the app")
+        return kept
 
     def was_deleted(self, camera: str, start_time: datetime.datetime) -> bool:
         return self.store.was_deleted(camera, int(start_time.timestamp() * 1000))

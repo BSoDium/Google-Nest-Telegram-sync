@@ -2,7 +2,7 @@ import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { useMemo, useRef, type ReactNode } from 'react'
 import { redrawGlass } from '@/lib/redrawGlass'
 import type { BookmarkedClip, Clip, Overview } from './api.ts'
-import type { NameMoment, PlayMoment } from './BookmarkCards.tsx'
+import type { NameMoment, PlayMoment, RemoveMoment } from './BookmarkCards.tsx'
 import { DaysChart } from './DaysChart.tsx'
 import { FeedDivider } from './FeedDivider.tsx'
 import { FeedStatus } from './FeedStatus.tsx'
@@ -26,13 +26,14 @@ interface Props {
   bookmarks: BookmarkedClip[]
   onPlayMoment: PlayMoment
   onNameMoment: NameMoment
+  onRemoveMoment: RemoveMoment
   showsBookmarks: boolean
   onShowBookmarks: (show: boolean) => void
   onPick: (day: string, minute?: number) => void
 }
 
 /** The clips on a large screen: the days with their clips, and beside them the chosen clip or live view. */
-export function DesktopClips({ bar, player, live, onAir, onLive, list, overview, clock, selected, bookmarks, onPlayMoment, onNameMoment, showsBookmarks, onShowBookmarks, onPick }: Props) {
+export function DesktopClips({ bar, player, live, onAir, onLive, list, overview, clock, selected, bookmarks, onPlayMoment, onNameMoment, onRemoveMoment, showsBookmarks, onShowBookmarks, onPick }: Props) {
   const today = clock.dayOf(Date.now())
   const selectedDay = clock.dayOf(selected.startedAt)
   const days = useMemo(() => withEmptyDays(overview.days, today), [overview, today])
@@ -52,7 +53,7 @@ export function DesktopClips({ bar, player, live, onAir, onLive, list, overview,
               <FeedStatus when={`${dayLabel(selectedDay, today)}, ${clock.time(selected.startedAt)}`} live={Boolean(live)} onAir={onAir} onLive={onLive} />
             </div>
           </div>
-          <DaysChart days={days} cameras={overview.cameras} today={today} selectedDay={live ? today : selectedDay} clock={clock} bookmarks={bookmarks} onPlayMoment={onPlayMoment} onNameMoment={onNameMoment} showsBookmarks={showsBookmarks} onShowBookmarks={onShowBookmarks} onPick={onPick} />
+          <DaysChart days={days} cameras={overview.cameras} today={today} selectedDay={live ? today : selectedDay} clock={clock} bookmarks={bookmarks} onPlayMoment={onPlayMoment} onNameMoment={onNameMoment} onRemoveMoment={onRemoveMoment} showsBookmarks={showsBookmarks} onShowBookmarks={onShowBookmarks} onPick={onPick} />
         </div>
       </div>
     </>

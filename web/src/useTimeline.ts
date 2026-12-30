@@ -75,11 +75,11 @@ export function useTimeline() {
     return load('jump', request, (_, page) => fromPage(page, !isLatestDay))
   }, [load])
 
-  /** Takes out a clip that was deleted on the server. */
-  const remove = useCallback((id: number) => {
-    // An answer from before it was deleted would bring it back.
+  /** Takes out clips that were deleted on the server. */
+  const remove = useCallback((ids: ReadonlySet<number>) => {
+    // An answer from before they were deleted would bring them back.
     generation.current += 1
-    if (latest.current) update(without(latest.current, id))
+    if (latest.current) update(without(latest.current, ids))
     void refresh()
   }, [update, refresh])
 

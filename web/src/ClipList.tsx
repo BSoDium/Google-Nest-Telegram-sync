@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, type MouseEvent } from 'react'
 import type { Clip, Overview } from './api.ts'
 import { ClipRow } from './ClipRow.tsx'
 import { ClipTile } from './ClipTile.tsx'
@@ -22,14 +22,18 @@ interface Props {
   unseen: ReadonlySet<number>
   /** The clips with a bookmark. */
   bookmarked: ReadonlySet<number>
-  onSelect: (clip: Clip) => void
+  /** The selected clips, while clips are being selected. */
+  picked: ReadonlyMap<number, Clip> | undefined
+  onPress: (clip: Clip, event: MouseEvent) => void
+  onHold: (clip: Clip) => void
   onOlder: () => Promise<unknown>
   onNewer: () => Promise<unknown>
+  onNewest: () => void
   /** On a large screen: pictures side by side, under a timeline of the day that plays what is clicked. */
   onPick?: (day: string, minute: number) => void
 }
 
-export function ClipList({ timeline, overview, clock, selected: chosen, live = false, failed, unseen, bookmarked, onSelect, onOlder, onNewer, onPick }: Props) {
+export function ClipList({ timeline, overview, clock, selected: chosen, live = false, failed, unseen, bookmarked, picked, onPress, onHold, onOlder, onNewer, onNewest, onPick }: Props) {
   const selected = live ? undefined : chosen
   const { clips, hasOlder, hasNewer } = timeline
   const Item = onPick ? ClipTile : ClipRow
@@ -60,9 +64,10 @@ export function ClipList({ timeline, overview, clock, selected: chosen, live = f
   return (
     <>
       {hasNewer && (
-        <button type="button" onClick={() => void onNewer()} className="press mx-4 my-2 rounded-lg bg-surface px-4 py-2 text-sm font-medium">
-          Show newer clips
-        </button>
+        <div className="mx-4 my-2 flex gap-2 *:rounded-lg *:bg-surface *:px-4 *:py-2 *:text-sm *:font-medium">
+          <button type="button" onClick={() => void onNewer()} className="press">Show newer clips</button>
+          <button type="button" onClick={onNewest} className="press">Go to the newest</button>
+        </div>
       )}
       {days.map(([date, dayClips], index) => {
         const minutes = overview.days.find((day) => day.date === date)?.minutes ?? []
@@ -86,7 +91,7 @@ export function ClipList({ timeline, overview, clock, selected: chosen, live = f
             )}
             <ul className={onPick ? 'clip-tiles px-2 pb-5' : undefined}>
               {dayClips.map((clip) => (
-                <Item key={`${clip.id}-${clip.version}`} clip={clip} clock={clock} showCamera={showCamera} selected={clip.id === selected?.id} arrived={timeline.arrived?.has(clip.id) ?? false} unseen={unseen.has(clip.id)} bookmarked={bookmarked.has(clip.id)} onSelect={onSelect} />
+                <Item key={`${clip.id}-${clip.version}`} clip={clip} clock={clock} showCamera={showCamera} selected={clip.id === selected?.id} arrived={timeline.arrived?.has(clip.id) ?? false} unseen={unseen.has(clip.id)} bookmarked={bookmarked.has(clip.id)} picked={picked && picked.has(clip.id)} onPress={onPress} onHold={onHold} />
               ))}
             </ul>
           </section>
