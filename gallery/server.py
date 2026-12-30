@@ -23,6 +23,8 @@ from tools import logger
 
 DEFAULT_PAGE = 40
 MAX_PAGE = 200
+# In clips. A page that ends in an even longer visit cuts it in two.
+LONGEST_VISIT = 500
 PREFETCHED_BLOCKS = 3
 # Not longer, so that a deleted clip doesn't stay on the devices that played it.
 IMMUTABLE = "private, max-age=604800, immutable"
@@ -95,9 +97,10 @@ def _identity_check(allowed_logins: frozenset[str]):
     return check
 
 
-def _clip_json(clip: Clip) -> dict:
+def _clip_json(clip: Clip, visits: dict[int, int]) -> dict:
     return {
         "id": clip.message_id,
+        "visit": visits.get(clip.message_id, clip.message_id),
         "camera": clip.camera,
         "startedAt": clip.started_at,
         "durationMs": clip.duration_ms,
@@ -121,24 +124,36 @@ def _cursor(value: Optional[str]) -> Optional[tuple[int, int]]:
     return started_at, message_id
 
 
+def _up_to_a_visit(clips: list[Clip], limit: int, visits: dict[int, int]) -> list[Clip]:
+    """The first `limit` clips, and what is left of the visits that would be cut in two there."""
+    begun: set[int] = set()
+    for index, clip in enumerate(clips):
+        if index >= limit and not begun:
+            return clips[:index]
+        begun.add(visits[clip.message_id])
+        begun.discard(clip.message_id)
+    return clips[:limit] if begun else clips
+
+
 async def list_clips(request: web.Request) -> web.Response:
-    """A page of clips, newest first: `before` or `after` a cursor, or from the end of `day`."""
+    """A page of clips, newest first: `before` or `after` a cursor, or from the end of `day`. It ends where a visit starts."""
     store = request.app[LIBRARY].store
     query = request.query
     try:
         limit = min(max(int(query.get("limit", DEFAULT_PAGE)), 1), MAX_PAGE)
     except ValueError:
         raise web.HTTPBadRequest(text="malformed limit")
+    visits = store.visits()
     after = _cursor(query.get("after"))
     if after:
         found = store.newer_than(after, limit + 1)
         clips = found[-limit:]
     else:
         before = _end_of_day(query["day"], request.app[LIBRARY].timezone) if "day" in query else _cursor(query.get("before"))
-        found = store.older_than(before, limit + 1)
-        clips = found[:limit]
+        found = store.older_than(before, limit + LONGEST_VISIT)
+        clips = _up_to_a_visit(found, limit, visits)
     return web.json_response(
-        {"clips": [_clip_json(clip) for clip in clips], "more": len(found) > limit},
+        {"clips": [_clip_json(clip, visits) for clip in clips], "more": len(found) > len(clips)},
         headers={"Cache-Control": REVALIDATE})
 
 
@@ -151,14 +166,16 @@ def _end_of_day(day: str, timezone: str) -> tuple[int, int]:
 
 
 async def overview(request: web.Request) -> web.Response:
-    """Every day that has clips, with the minute of the day at which each one starts, and when each camera was on."""
+    """Every day that has clips, with the minutes of the day at which clips and visits start, and when each camera was on."""
     library = request.app[LIBRARY]
     timezone = pytz.timezone(library.timezone)
-    times = (datetime.datetime.fromtimestamp(ms / 1000, timezone) for ms in library.store.start_times())
-    days = [
-        {"date": day.isoformat(), "minutes": [time.hour * 60 + time.minute for time in group]}
-        for day, group in groupby(times, key=lambda time: time.date())
-    ]
+    visits = library.store.visits()
+    clips = ((clip_id, datetime.datetime.fromtimestamp(ms / 1000, timezone)) for clip_id, ms in library.store.start_times())
+    days = []
+    for day, group in groupby(clips, key=lambda clip: clip[1].date()):
+        starts = [(time.hour * 60 + time.minute, visits[clip_id] == clip_id) for clip_id, time in group]
+        days.append({"date": day.isoformat(), "minutes": [minute for minute, _ in starts],
+                     "visits": [minute for minute, is_first in starts if is_first]})
     return web.json_response(
         {"timezone": library.timezone, "archiveConnected": library.archive_connected, "days": days,
          "cameras": library.watch.by_day(timezone), "lastDeletedAt": library.store.last_deleted_at()},
@@ -219,8 +236,9 @@ async def forget_footage(_request: web.Request) -> web.Response:
 
 
 def _bookmarks_json(library: Library) -> web.Response:
+    visits = library.store.visits()
     return web.json_response(
-        {"clips": [{**_clip_json(clip), "bookmarks": list(labels),
+        {"clips": [{**_clip_json(clip, visits), "bookmarks": list(labels),
                     "labels": {position: label for position, label in labels.items() if label}}
                    for clip, labels in library.store.bookmarks()]},
         headers={"Cache-Control": REVALIDATE})

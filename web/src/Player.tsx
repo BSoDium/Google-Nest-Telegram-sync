@@ -1,6 +1,6 @@
 import { Bookmark } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CrossFade } from '@/components/CrossFade'
 import { isDialogOpen } from '@/lib/dialogs'
 import { reportConnectionTrouble } from '@/lib/serverReachability'
@@ -9,27 +9,35 @@ import { thumbnailUrl, videoUrl, type Clip } from './api.ts'
 import { ClipActions, markLabel } from './ClipActions.tsx'
 import { FADE_IN, FADE_OUT } from './motion.ts'
 import { dayLabel, type Clock } from './time.ts'
+import { partAt, type Visit } from './visits.ts'
 import { useLandscapeFullScreen } from './useLandscapeFullScreen.ts'
 import { useMarkAtPlayhead } from './useMarkAtPlayhead.ts'
-import { ControlButton, skip, toggleFullScreen, togglePlaying, VideoControls } from './VideoControls.tsx'
+import { ControlButton, seekWithin, toggleFullScreen, togglePlaying, VideoControls } from './VideoControls.tsx'
 
 export { SOLID_BAR, SOLID_ITEM } from './ClipActions.tsx'
 
 const SKIP_S = 5
+/** How long before its end the next part is fetched, so that it follows without a pause. */
+const FETCH_AHEAD_S = 15
 /** Where the arrow keys, or the space bar, already do something. */
 const HAS_ARROW_KEYS = '[role=slider], [role=toolbar], [role=menu], [role=tablist], [role=listbox], input'
 const HAS_SPACE_KEY = 'button:not([aria-current]), a, input, [role=menu], [role=slider]'
 
 interface Props {
+  /** The clip that plays. */
   clip: Clip
+  /** What it is a part of, which the controls cover as a whole. */
+  visit: Visit
   clock: Clock
   /** False for a clip that nobody chose, which waits for a tap. */
   autoPlay: boolean
   /** Where to start, when a moment was asked for. A new object asks again. */
   moment: { position: number } | undefined
-  /** Moments in the clip, in milliseconds. */
-  bookmarks: number[]
+  /** Moments in a clip, in milliseconds. */
+  bookmarksOf: (id: number) => number[]
   onBookmark: (position: number, on: boolean) => void
+  /** Another part of the visit was asked for. */
+  onJump: (clip: Clip, position: number, paused: boolean) => void
   onShowBookmarks: () => void
   onSelect: () => void
   onAllSeen: (() => void) | undefined
@@ -44,11 +52,19 @@ interface Props {
   facts?: ReactNode
 }
 
-export function Player({ clip, clock, autoPlay, moment, bookmarks, onBookmark, onShowBookmarks, onSelect, onAllSeen, onDelete, covered, archiveConnected, onNewer, onOlder, onEnded, facts }: Props) {
+export function Player({ clip, visit, clock, autoPlay, moment, bookmarksOf, onBookmark, onJump, onShowBookmarks, onSelect, onAllSeen, onDelete, covered, archiveConnected, onNewer, onOlder, onEnded, facts }: Props) {
   const video = useRef<HTMLVideoElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const [failedUrl, setFailedUrl] = useState<string>()
   const url = videoUrl(clip)
+  const bookmarks = bookmarksOf(clip.id)
+  const index = Math.max(0, visit.parts.findIndex((part) => part.clip.id === clip.id))
+  const { from, length } = visit.parts[index]
+  const next = visit.parts[index + 1]?.clip
+  // By the clip, so that it is taken back when another one plays.
+  const [almostOver, setAlmostOver] = useState<string>()
+  // The moment that was last reached: until then, the controls show where the video is about to be.
+  const [reached, setReached] = useState<{ position: number }>()
   useLandscapeFullScreen(video)
 
   // One element for every clip: phones only let an element play by itself once it was started by a tap.
@@ -71,7 +87,23 @@ export function Player({ clip, clock, autoPlay, moment, bookmarks, onBookmark, o
   }, [url, moment])
 
   const mark = useMarkAtPlayhead(video, bookmarks)
-  const marks = useMemo(() => bookmarks.map((position) => position / 1000), [bookmarks])
+  const marks = visit.parts.flatMap((part) => bookmarksOf(part.clip.id).map((position) => (part.from + position) / 1000))
+
+  /** To a moment of the whole visit, in seconds. */
+  const seek = (seconds: number, playing: boolean) => {
+    const { part, position } = partAt(visit, seconds * 1000)
+    if (part.clip.id === clip.id) seekWithin(video.current, position / 1000)
+    else onJump(part.clip, position, !playing)
+  }
+  const skip = (seconds: number) => video.current && seek(from / 1000 + video.current.currentTime + seconds, !video.current.paused)
+
+  const onTimeUpdate = () => {
+    const element = video.current
+    if (!element || !next) return
+    if (element.currentTime > length / 1000 - FETCH_AHEAD_S) setAlmostOver(url)
+    // Its last seconds are also at the start of the next part.
+    if (!element.paused && length < clip.durationMs && element.currentTime * 1000 >= length) onEnded()
+  }
   const toggleMark = () => {
     if (!video.current) return
     if (mark === undefined) onBookmark(Math.round(video.current.currentTime * 1000), true)
@@ -83,8 +115,8 @@ export function Player({ clip, clock, autoPlay, moment, bookmarks, onBookmark, o
     if (covered || event.ctrlKey || event.metaKey || event.altKey || isDialogOpen() || !(target instanceof Element)) return
     const act = {
       ' ': () => !target.closest(HAS_SPACE_KEY) && !event.repeat && togglePlaying(video.current),
-      ArrowLeft: () => !target.closest(HAS_ARROW_KEYS) && skip(video.current, -SKIP_S),
-      ArrowRight: () => !target.closest(HAS_ARROW_KEYS) && skip(video.current, SKIP_S),
+      ArrowLeft: () => !target.closest(HAS_ARROW_KEYS) && skip(-SKIP_S),
+      ArrowRight: () => !target.closest(HAS_ARROW_KEYS) && skip(SKIP_S),
       b: () => !event.repeat && toggleMark(),
       f: () => !event.repeat && toggleFullScreen(frame.current, video.current),
       m: () => video.current && (video.current.muted = !video.current.muted),
@@ -107,16 +139,24 @@ export function Player({ clip, clock, autoPlay, moment, bookmarks, onBookmark, o
           playsInline
           preload={autoPlay ? 'auto' : 'metadata'}
           onEnded={onEnded}
+          onTimeUpdate={onTimeUpdate}
+          onSeeked={() => setReached(moment)}
           onError={() => {
             setFailedUrl(url)
             reportConnectionTrouble()
           }}
           className="size-full"
         />
+        {next && almostOver === url && <video key={next.id} hidden muted preload="auto" src={videoUrl(next)} />}
         <VideoControls
           video={video}
           frame={frame}
-          expectedDuration={clip.durationMs / 1000}
+          from={from / 1000}
+          length={next ? length / 1000 : undefined}
+          total={visit.durationMs / 1000}
+          expected={moment && moment !== reached && failedUrl !== url ? (from + moment.position) / 1000 : undefined}
+          onSeek={seek}
+          pictureAt={visit.parts.length > 1 ? (seconds) => thumbnailUrl(partAt(visit, seconds * 1000).part.clip) : undefined}
           marks={marks}
           fullScreenExtra={
             <ControlButton label={markLabel(mark !== undefined)} shortcut="B" onClick={toggleMark}>
@@ -145,15 +185,15 @@ export function Player({ clip, clock, autoPlay, moment, bookmarks, onBookmark, o
       </div>
       <div className="player-caption flex items-center gap-1 px-1 py-2 lg:px-0">
         <div className="min-w-0 flex-1">
-          <CrossFade phase={String(clip.id)}>
-            <p className="text-lg font-semibold tabular-nums lg:text-xl">{clock.timeWithSeconds(clip.startedAt)}</p>
+          <CrossFade phase={String(visit.id)}>
+            <p className="text-lg font-semibold tabular-nums lg:text-xl">{clock.timeWithSeconds(visit.startedAt)}</p>
             <p className="truncate text-sm text-muted">
-              {dayLabel(clock.dayOf(clip.startedAt), clock.dayOf(Date.now()))}, {clip.camera}
+              {dayLabel(clock.dayOf(visit.startedAt), clock.dayOf(Date.now()))}{visit.parts.length > 1 && ` until ${clock.time(visit.endedAt)}`}, {clip.camera}
             </p>
           </CrossFade>
         </div>
         {facts}
-        <ClipActions downloadUrl={url} fileName={`${clock.dayOf(clip.startedAt)} ${clock.timeWithSeconds(clip.startedAt).replaceAll(':', '.')}.mp4`} marked={mark !== undefined} onMark={toggleMark} onShowBookmarks={onShowBookmarks} onSelect={onSelect} onAllSeen={onAllSeen} onDelete={archiveConnected ? onDelete : undefined} onOlder={onOlder} onNewer={onNewer} />
+        <ClipActions downloadUrl={url} fileName={`${clock.dayOf(clip.startedAt)} ${clock.timeWithSeconds(clip.startedAt).replaceAll(':', '.')}.mp4`} marked={mark !== undefined} onMark={toggleMark} part={visit.parts.length > 1} onShowBookmarks={onShowBookmarks} onSelect={onSelect} onAllSeen={onAllSeen} onDelete={archiveConnected ? onDelete : undefined} onOlder={onOlder} onNewer={onNewer} />
       </div>
     </div>
   )

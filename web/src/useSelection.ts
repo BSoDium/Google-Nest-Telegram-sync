@@ -1,36 +1,40 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useStableCallback } from '@/lib/useStableCallback'
 import type { Clip } from './api.ts'
+import { clipsOf, type Visit } from './visits.ts'
 
 /** Chrome's way to hear of Android's back gesture, which then closes this instead of the app. Escape counts too. */
 type Watcher = EventTarget & { destroy: () => void }
 const CloseWatcher = (globalThis as { CloseWatcher?: new () => Watcher }).CloseWatcher
 
-/** The clips picked out of `clips` to do something with together. While there is a selection, pressing a clip adds it or takes it out. `paused` while a question about it is open. */
-export function useSelection(clips: Clip[], paused: boolean) {
+/** The clips picked out of `visits` to do something with together. While there is a selection, pressing a visit, or one clip of it, adds it or takes it out. `paused` while a question about it is open. */
+export function useSelection(visits: Visit[], paused: boolean) {
   const [picked, setPicked] = useState<ReadonlyMap<number, Clip>>()
   /** The last one pressed, from which a range goes on. */
   const anchor = useRef<number>(undefined)
   const active = picked !== undefined
 
-  const start = useCallback((clip?: Clip) => {
-    anchor.current = clip?.id
-    setPicked(new Map(clip && [[clip.id, clip]]))
+  const start = useCallback((clips: Clip[] = []) => {
+    anchor.current = clips[0]?.id
+    setPicked(new Map(clips.map((clip) => [clip.id, clip])))
   }, [])
   const end = useCallback(() => setPicked(undefined), [])
 
   /** Whether the press was meant for the selection. */
-  const press = useStableCallback((clip: Clip, event: MouseEvent): boolean => {
-    const from = event.shiftKey && active ? clips.findIndex(({ id }) => id === anchor.current) : -1
+  const press = useStableCallback((clips: Clip[], event: MouseEvent): boolean => {
+    const visitOf = (wanted: number | undefined) => visits.findIndex(({ parts }) => parts.some(({ clip }) => clip.id === wanted))
+    const from = event.shiftKey && active ? visitOf(anchor.current) : -1
     if (!active && !event.metaKey && !event.ctrlKey) return false
     const next = new Map(picked)
     if (from >= 0) {
-      const to = clips.findIndex(({ id }) => id === clip.id)
-      for (const between of clips.slice(Math.min(from, to), Math.max(from, to) + 1)) next.set(between.id, between)
-    } else if (!next.delete(clip.id)) {
-      next.set(clip.id, clip)
+      const to = visitOf(clips[0].id)
+      for (const clip of visits.slice(Math.min(from, to), Math.max(from, to) + 1).flatMap(clipsOf)) next.set(clip.id, clip)
+    } else if (clips.every(({ id }) => next.has(id))) {
+      for (const { id } of clips) next.delete(id)
+    } else {
+      for (const clip of clips) next.set(clip.id, clip)
     }
-    anchor.current = clip.id
+    anchor.current = clips[0].id
     setPicked(next)
     return true
   })

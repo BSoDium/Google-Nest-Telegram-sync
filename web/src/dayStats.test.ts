@@ -1,10 +1,10 @@
 import { expect, test } from 'vitest'
 import { gapLabel, nearestMinute, usualCount, withEmptyDays } from './dayStats.ts'
 
-const week = Array.from({ length: 9 }, (_, i) => ({ date: `2026-03-0${9 - i}`, minutes: [600, 1200].slice(0, i % 2 ? 2 : 1) }))
+const week = Array.from({ length: 9 }, (_, i) => ({ date: `2026-03-0${9 - i}`, minutes: [600, 601, 1200], visits: [600, 1200].slice(0, i % 2 ? 2 : 1) }))
 
 test('days without clips are filled in, up to today', () => {
-  const days = withEmptyDays([{ date: '2026-03-02', minutes: [5] }, { date: '2026-02-27', minutes: [9] }], '2026-03-03')
+  const days = withEmptyDays([{ date: '2026-03-02', minutes: [5], visits: [5] }, { date: '2026-02-27', minutes: [9], visits: [9] }], '2026-03-03')
   expect(days.map((day) => day.date)).toEqual(['2026-03-03', '2026-03-02', '2026-03-01', '2026-02-28', '2026-02-27'])
   expect(days[2].minutes).toEqual([])
   expect(withEmptyDays([], '2026-03-03')).toEqual([])

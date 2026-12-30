@@ -17,6 +17,8 @@ interface Props {
   /** The moment that is showing has a bookmark. */
   marked: boolean
   onMark: () => void
+  /** The video is only one of several that make up the clip. */
+  part: boolean
   onShowBookmarks: () => void
   onSelect: () => void
   /** Undefined while no clip is marked as new. */
@@ -29,7 +31,7 @@ interface Props {
 
 export const markLabel = (marked: boolean) => (marked ? 'Remove bookmark' : 'Bookmark this moment')
 
-export function ClipActions({ downloadUrl, fileName, marked, onMark, onShowBookmarks, onSelect, onAllSeen, onOlder, onNewer, onDelete }: Props) {
+export function ClipActions({ downloadUrl, fileName, marked, onMark, part, onShowBookmarks, onSelect, onAllSeen, onOlder, onNewer, onDelete }: Props) {
   const solid = useSolidGlass()
   // The menu lines up with all of the buttons, not only with the one that opens it.
   const [bar, setBar] = useState<HTMLDivElement | null>(null)
@@ -45,8 +47,8 @@ export function ClipActions({ downloadUrl, fileName, marked, onMark, onShowBookm
     <GlassDropdownMenuItem key="select" onSelect={onSelect}><CircleCheck aria-hidden />Select clips</GlassDropdownMenuItem>,
     onAllSeen && <GlassDropdownMenuItem key="seen" onSelect={onAllSeen}><CheckCheck aria-hidden />Mark all as seen</GlassDropdownMenuItem>,
     <GlassDropdownMenuSeparator key="line" />,
-    canShareVideos && <GlassDropdownMenuItem key="share" onSelect={() => void shareVideo(downloadUrl, fileName)}><Share2 aria-hidden />Share</GlassDropdownMenuItem>,
-    <GlassDropdownMenuItem key="download" onSelect={() => download(downloadUrl, fileName)}><Download aria-hidden />Download</GlassDropdownMenuItem>,
+    canShareVideos && <GlassDropdownMenuItem key="share" onSelect={() => void shareVideo(downloadUrl, fileName)}><Share2 aria-hidden />{part ? 'Share this part' : 'Share'}</GlassDropdownMenuItem>,
+    <GlassDropdownMenuItem key="download" onSelect={() => download(downloadUrl, fileName)}><Download aria-hidden />{part ? 'Download this part' : 'Download'}</GlassDropdownMenuItem>,
     <GlassDropdownMenuItem key="delete" destructive disabled={!onDelete} onSelect={onDelete} className="data-disabled:opacity-40"><Trash2 aria-hidden />Delete clip</GlassDropdownMenuItem>,
   ]
 

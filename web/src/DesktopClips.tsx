@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { useMemo, useRef, type ReactNode } from 'react'
 import { redrawGlass } from '@/lib/redrawGlass'
-import type { BookmarkedClip, Clip, Overview } from './api.ts'
+import type { BookmarkedClip, Overview } from './api.ts'
 import type { NameMoment, PlayMoment, RemoveMoment } from './BookmarkCards.tsx'
 import { DaysChart } from './DaysChart.tsx'
 import { FeedDivider } from './FeedDivider.tsx'
@@ -9,6 +9,7 @@ import { FeedStatus } from './FeedStatus.tsx'
 import { FADE_IN, FADE_OUT } from './motion.ts'
 import { withEmptyDays } from './dayStats.ts'
 import { dayLabel, type Clock } from './time.ts'
+import type { Visit } from './visits.ts'
 
 interface Props {
   bar: ReactNode
@@ -22,7 +23,7 @@ interface Props {
   list: ReactNode
   overview: Overview
   clock: Clock
-  selected: Clip
+  selected: Visit
   bookmarks: BookmarkedClip[]
   onPlayMoment: PlayMoment
   onNameMoment: NameMoment

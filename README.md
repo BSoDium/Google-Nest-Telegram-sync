@@ -35,7 +35,7 @@ docker compose up -d
 docker compose logs -f
 ```
 
-The log lists the cameras it found. New recordings are sent within a few minutes. An event longer than a minute arrives as several clips in a row.
+The log lists the cameras it found. New recordings are sent within a few minutes. An event longer than a minute arrives as several clips in a row, which the web app shows as one.
 
 > [!WARNING]
 > Google has no official access to recordings, so Clips signs in the way an Android phone does. Google may send you a security alert about it. The sign-in is saved in `.env` and gives broad access to your Google account, so keep that file private.

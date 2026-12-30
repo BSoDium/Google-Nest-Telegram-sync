@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS deleted_clips (
 """
 
 COLUMNS = "message_id, camera, started_at, duration_ms, size, width, height"
+# Google splits what happens in front of a camera into several events. Closer together than this, they are one visit.
+VISIT_GAP_MS = 2 * 60 * 1000
 # Google lists the events of the last 3 hours, so this is far longer than a deleted clip can come back.
 REMEMBER_DELETED_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -132,8 +134,23 @@ class ClipStore:
     def message_ids(self) -> set[int]:
         return {row[0] for row in self._db.execute("SELECT message_id FROM clips")}
 
-    def start_times(self) -> list[int]:
-        return [row[0] for row in self._db.execute("SELECT started_at FROM clips ORDER BY started_at DESC")]
+    def visits(self) -> dict[int, int]:
+        """The visit that each clip belongs to, which goes by its first clip."""
+        visits: dict[int, int] = {}
+        # By camera: the first clip and the end of its last visit.
+        last: dict[str, tuple[int, int]] = {}
+        for message_id, camera, started_at, duration_ms in self._db.execute(
+                "SELECT message_id, camera, started_at, duration_ms FROM clips ORDER BY started_at, message_id"):
+            visit, end = last.get(camera, (message_id, started_at))
+            if started_at - end >= VISIT_GAP_MS:
+                visit = message_id
+            visits[message_id] = visit
+            last[camera] = visit, max(end, started_at + duration_ms)
+        return visits
+
+    def start_times(self) -> list[tuple[int, int]]:
+        """The id and start of each clip, newest first."""
+        return self._db.execute("SELECT message_id, started_at FROM clips ORDER BY started_at DESC").fetchall()
 
     def totals(self) -> tuple[int, int]:
         """How many clips there are, and their size in bytes."""

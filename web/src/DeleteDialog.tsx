@@ -52,7 +52,7 @@ function DeleteQuestion({ open, title, description, keep, onClose, onConfirm }: 
 interface ClipProps {
   /** Which clip, in words, or how many. Undefined while there is nothing to ask. */
   what: string | number | undefined
-  /** How many of them have a bookmark, which should have kept them. */
+  /** How many of them have a bookmark, which should have kept them. Left at 0 for a single short clip, whose bookmarks can be seen. */
   bookmarked: number
   onClose: () => void
   onConfirm: () => Promise<void>
@@ -71,7 +71,7 @@ export function DeleteClipDialog({ what, bookmarked, onClose, onConfirm }: ClipP
       description={
         <>
           {!several && <span className="block font-medium text-foreground">{shown.what}</span>}
-          {several && shown.bookmarked > 0 && <span className="block font-medium text-foreground">{shown.bookmarked === 1 ? 'One of them has a bookmark.' : `${shown.bookmarked} of them have a bookmark.`}</span>}
+          {shown.bookmarked > 0 && <span className="block font-medium text-foreground">{!several ? 'It has a bookmark.' : shown.bookmarked === 1 ? 'One of them has a bookmark.' : `${shown.bookmarked} of them have a bookmark.`}</span>}
           {several ? 'They' : 'It'} will be deleted from Telegram, the server and the devices that played {several ? 'them' : 'it'}, and can't be brought back.
           <span className="mt-2 block">Google Home keeps its own copy until it expires. To remove it sooner, delete the camera's video history there.</span>
         </>

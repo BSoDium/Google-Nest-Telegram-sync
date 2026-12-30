@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react'
 import type { BookmarkedClip, CameraWatch, Day } from './api.ts'
 import { BookmarkCards, NO_BOOKMARKS, type NameMoment, type PlayMoment, type RemoveMoment } from './BookmarkCards.tsx'
 import { DayStrip } from './DayStrip.tsx'
+import { clipCount } from './format.ts'
 import { SectionPage } from './SectionPage.tsx'
 import { dayLabel, monthLabel, type Clock } from './time.ts'
 
@@ -41,12 +42,12 @@ export function DaysPage({ days, cameras, today, clock, bookmarks, onPlayMoment,
           <section key={month} aria-label={monthLabel(month)}>
             <h2 className="px-4 pb-2 font-semibold">{monthLabel(month)}</h2>
             <ul className="divide-y divide-line overflow-hidden rounded-3xl bg-surface">
-              {monthDays.map(({ date, minutes }) => (
+              {monthDays.map(({ date, minutes, visits }) => (
                 <li key={date} className="[contain-intrinsic-size:auto_74px] [content-visibility:auto]">
                   <button type="button" onClick={() => onPick(date)} className="w-full px-4 py-3 text-left transition-colors duration-(--quick) hover:bg-foreground/4 active:bg-foreground/8">
                     <span className="mb-2 flex items-center gap-1">
                       <span className="flex-1 font-medium">{dayLabel(date, today)}</span>
-                      <span className="text-sm text-muted tabular-nums">{minutes.length === 1 ? '1 clip' : `${minutes.length} clips`}</span>
+                      <span className="text-sm text-muted tabular-nums">{clipCount(visits.length)}</span>
                       <ChevronRight aria-hidden className="-mr-1 size-4 text-muted" />
                     </span>
                     <DayStrip date={date} minutes={minutes} cameras={cameras} />

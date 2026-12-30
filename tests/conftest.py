@@ -9,8 +9,9 @@ VIDEO = bytes(i * 7 % 251 for i in range(BLOCK_SIZE)) * 2 + b"the end"
 MINUTE_MS = 60_000
 
 
-def make_clip(message_id: int, started_at: int = 0, size: int = len(VIDEO)) -> Clip:
-    return Clip(message_id, "Living Room camera", started_at, 20_000, size, 1920, 1080)
+def make_clip(message_id: int, started_at: int = 0, size: int = len(VIDEO), duration_ms: int = 20_000,
+              camera: str = "Living Room camera") -> Clip:
+    return Clip(message_id, camera, started_at, duration_ms, size, 1920, 1080)
 
 
 class FakeArchive:
