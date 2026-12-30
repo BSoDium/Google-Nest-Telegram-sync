@@ -21,9 +21,9 @@
     </linearGradient>
   </defs>
   <!--
-    A camera on its foot, with its red light on. The icons in /icons are this mark at 0.88 of a 512 square: on white tiles, and without a background
-    on the one that Android crops. Chrome shrinks that one, so that the circle on the phone is 447 of its 512 pixels wide. Chrome also puts white behind it.
-    With a white background of its own, Android's themed icon came out as a light circle with a dark mark.
+    A camera on its foot, with its red light on. The icons in /icons are this mark at 0.88 of a 512 square: on white tiles, and in lighter blues on
+    navy on the one that Android crops. Chrome shrinks that one, so that the circle on the phone is 447 of its 512 pixels wide.
+    It has to be dark: Android's themed icon keeps light areas light, so on white it came out as a light circle with a dark mark.
   -->
   <g id="mark" fill="none" stroke-width="56" stroke-linecap="round">
     <circle cx="256" cy="207" r="102" stroke="url(#body)" />
