@@ -5,7 +5,7 @@ Nest cameras without a subscription only keep their recordings for a few hours. 
 You can also add:
 
 - **A web app**, to browse the clips as a timeline on your phone or computer.
-- **Live view**, to watch the camera from that app.
+- **Live view**, to watch the camera from that app, and talk through it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/app-dark.webp">
@@ -18,7 +18,7 @@ You can also add:
 - [Docker](https://docs.docker.com/get-started/get-docker/) with Docker Compose 2.24 or later, on a computer that stays on
 - A Telegram account
 - For the web app: [Tailscale](https://tailscale.com/download), free for personal use
-- For live view: a one-time US$5 fee to Google
+- For live view with several cameras: a one-time US$5 fee to Google
 
 ## Set up
 
@@ -53,7 +53,7 @@ tailscale serve --bg 4757
 
 How long clips are kept, their quality and the size of the video cache are in the app's settings.
 
-For live view, follow [this guide](docs/live-view.md).
+With one camera, live view works right away. With several, follow [this guide](docs/live-view.md).
 
 ## Everyday use
 
