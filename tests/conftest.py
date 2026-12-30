@@ -3,10 +3,12 @@ import pytest
 from gallery.block_cache import BLOCK_SIZE
 from gallery.clip_store import Clip
 from gallery.library import Library
+from gallery.server import IDENTITY_HEADER, create_app
 from gallery.settings import Settings
 
 VIDEO = bytes(i * 7 % 251 for i in range(BLOCK_SIZE)) * 2 + b"the end"
 MINUTE_MS = 60_000
+OWNER = {IDENTITY_HEADER: "Owner@github"}
 
 
 def make_clip(message_id: int, started_at: int = 0, size: int = len(VIDEO), duration_ms: int = 20_000,
@@ -53,3 +55,9 @@ def archive():
 @pytest.fixture
 def library(tmp_path, archive):
     return Library(str(tmp_path), "Europe/Paris", Settings(), archive)
+
+
+@pytest.fixture
+async def client(aiohttp_client, library, tmp_path):
+    (tmp_path / "index.html").write_text("app")
+    return await aiohttp_client(create_app(library, ["owner@github"], str(tmp_path)), headers=OWNER)

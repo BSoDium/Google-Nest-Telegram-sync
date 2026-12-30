@@ -5,9 +5,10 @@ import { CrossFade } from '@/components/CrossFade'
 import { isDialogOpen } from '@/lib/dialogs'
 import { reportConnectionTrouble } from '@/lib/serverReachability'
 import { useStableCallback } from '@/lib/useStableCallback'
-import { thumbnailUrl, videoUrl, type Clip } from './api.ts'
+import { thumbnailUrl, videoUrl, visitVideoUrl, type Clip } from './api.ts'
 import { ClipActions, markLabel } from './ClipActions.tsx'
 import { FADE_IN, FADE_OUT } from './motion.ts'
+import { downloadVideo, shareVideo } from './shareVideo.ts'
 import { dayLabel, type Clock } from './time.ts'
 import { partAt, type Visit } from './visits.ts'
 import { useLandscapeFullScreen } from './useLandscapeFullScreen.ts'
@@ -86,6 +87,12 @@ export function Player({ clip, visit, clock, autoPlay, moment, bookmarksOf, onBo
     return () => element.removeEventListener('loadedmetadata', start)
   }, [url, moment])
 
+  const file = {
+    url: visit.parts.length > 1 ? visitVideoUrl(visit.id) : url,
+    name: `${clock.dayOf(visit.startedAt)} ${clock.timeWithSeconds(visit.startedAt).replaceAll(':', '.')}.mp4`,
+    size: visit.parts.reduce((sum, part) => sum + part.clip.size, 0),
+    joined: visit.parts.length > 1,
+  }
   const mark = useMarkAtPlayhead(video, bookmarks)
   const marks = visit.parts.flatMap((part) => bookmarksOf(part.clip.id).map((position) => (part.from + position) / 1000))
 
@@ -193,7 +200,7 @@ export function Player({ clip, visit, clock, autoPlay, moment, bookmarksOf, onBo
           </CrossFade>
         </div>
         {facts}
-        <ClipActions downloadUrl={url} fileName={`${clock.dayOf(clip.startedAt)} ${clock.timeWithSeconds(clip.startedAt).replaceAll(':', '.')}.mp4`} marked={mark !== undefined} onMark={toggleMark} part={visit.parts.length > 1} onShowBookmarks={onShowBookmarks} onSelect={onSelect} onAllSeen={onAllSeen} onDelete={archiveConnected ? onDelete : undefined} onOlder={onOlder} onNewer={onNewer} />
+        <ClipActions onShare={() => void shareVideo(file)} onDownload={() => void downloadVideo(file)} marked={mark !== undefined} onMark={toggleMark} onShowBookmarks={onShowBookmarks} onSelect={onSelect} onAllSeen={onAllSeen} onDelete={archiveConnected ? onDelete : undefined} onOlder={onOlder} onNewer={onNewer} />
       </div>
     </div>
   )

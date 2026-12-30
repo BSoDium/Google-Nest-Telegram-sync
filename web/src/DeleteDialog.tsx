@@ -52,7 +52,7 @@ function DeleteQuestion({ open, title, description, keep, onClose, onConfirm }: 
 interface ClipProps {
   /** Which clip, in words, or how many. Undefined while there is nothing to ask. */
   what: string | number | undefined
-  /** How many of them have a bookmark, which should have kept them. Left at 0 for a single short clip, whose bookmarks can be seen. */
+  /** How many of them have a bookmark, which should have kept them. */
   bookmarked: number
   onClose: () => void
   onConfirm: () => Promise<void>

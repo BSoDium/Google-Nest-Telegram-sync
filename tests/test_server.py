@@ -11,15 +11,7 @@ from gallery import library as library_module
 from gallery.block_cache import BLOCK_SIZE
 from gallery.server import IDENTITY_HEADER, create_app
 from gallery.telegram_archive import ArchiveUnavailable, ClipDeleted
-from tests.conftest import MINUTE_MS, VIDEO, make_clip
-
-OWNER = {IDENTITY_HEADER: "Owner@github"}
-
-
-@pytest.fixture
-async def client(aiohttp_client, library, tmp_path):
-    (tmp_path / "index.html").write_text("app")
-    return await aiohttp_client(create_app(library, ["owner@github"], str(tmp_path)), headers=OWNER)
+from tests.conftest import MINUTE_MS, OWNER, VIDEO, make_clip
 
 
 @pytest.mark.parametrize("path", ["/", "/index.html", "/api/clips", "/api/clips/1/video", "/nothing"])

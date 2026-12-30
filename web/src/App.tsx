@@ -34,7 +34,7 @@ import { useSelection } from './useSelection.ts'
 import { useServerSettings } from './useServerSettings.ts'
 import { without } from './timeline.ts'
 import { useTimeline } from './useTimeline.ts'
-import { clipsOf, countEntries, groupVisits, toVisit, type Visit } from './visits.ts'
+import { clipsOf, groupVisits, toVisit, visitsWithout, type Visit } from './visits.ts'
 
 const DESKTOP_QUERY = '(min-width: 64rem)'
 /** How much of the list stays visible while another day loads. */
@@ -46,12 +46,11 @@ const MS_PER_DAY = 86_400_000
 /** Lifts off the clips when they are first there. */
 const LIFTING_VEIL = <motion.div aria-hidden data-glass-skip="" initial={{ opacity: 1 }} animate={{ opacity: 0, transition: FADE_IN, transitionEnd: { display: 'none' } }} className="pointer-events-none fixed inset-0 z-20 bg-background" />
 
-function whatToDelete(clips: Clip[], entries: number, clock: Clock): string | number {
-  if (entries > 1) return entries
-  const first = clips.reduce((a, b) => (a.startedAt < b.startedAt ? a : b))
-  const day = dayLabel(clock.dayOf(first.startedAt), clock.dayOf(Date.now()))
-  if (clips.length === 1) return `${day}, ${clock.timeWithSeconds(first.startedAt)}`
-  return `${day}, ${clock.time(first.startedAt)} to ${clock.time(toVisit(clips).endedAt)}`
+function whatToDelete(visits: Visit[], clock: Clock): string | number {
+  if (visits.length > 1) return visits.length
+  const [{ startedAt, endedAt, parts }] = visits
+  const day = dayLabel(clock.dayOf(startedAt), clock.dayOf(Date.now()))
+  return parts.length > 1 ? `${day}, ${clock.time(startedAt)} to ${clock.time(endedAt)}` : `${day}, ${clock.timeWithSeconds(startedAt)}`
 }
 
 /** Follows the playing clip. Not smoothly from far away, where everything in between would rush past. */
@@ -87,7 +86,7 @@ export function App() {
   const [waits, setWaits] = useState<number>()
   /** On a large screen, where they take the place of the chart of all days. */
   const [showsBookmarks, setShowsBookmarks] = useState(false)
-  const [deleting, setDeleting] = useState<Clip[]>()
+  const [deleting, setDeleting] = useState<Visit[]>()
   const scroller = useRef<HTMLDivElement>(null)
   const tabs = useRef<HTMLDivElement>(null)
   // Fades the list by covering it: the glass above keeps a picture of the list, which would be a faded one.
@@ -120,8 +119,8 @@ export function App() {
 
   const playVisit = (visit: Visit) => play(visit.parts[0].clip)
 
-  const press = useStableCallback((pressed: Clip[], event: MouseEvent) => {
-    if (!selection.press(pressed, event)) play(pressed[0])
+  const press = useStableCallback((visit: Visit, event: MouseEvent) => {
+    if (!selection.press(visit, event)) playVisit(visit)
   })
 
   // After rendering, since the chosen clip may be on a page that was only just added.
@@ -274,9 +273,9 @@ export function App() {
 
   const removeBookmark = useStableCallback((clip: Clip, position: number) => {
     const label = bookmarks.labelOf(clip.id, position)
-    // Only its bookmark still keeps a clip that is past the age limit.
+    // Only its bookmark still keeps a visit that is past the age limit.
     const keepDays = server.settings?.keepDays
-    const expires = keepDays && bookmarks.of(clip.id).length === 1 && clip.startedAt < Date.now() - keepDays * MS_PER_DAY
+    const expires = keepDays && bookmarks.clips.filter(({ visit }) => visit === clip.visit).flatMap((marked) => marked.bookmarks).length === 1 && clip.startedAt < Date.now() - keepDays * MS_PER_DAY
     toast(label ? `Removed “${label}”` : 'Removed the bookmark', {
       id: 'bookmark',
       description: expires ? `The clip is older than ${keepLabel(keepDays)}, so it will be deleted soon.` : undefined,
@@ -293,8 +292,8 @@ export function App() {
   }
 
   /** Rejects if some are still there, which stay selected. */
-  const confirmDelete = async (unwanted: Clip[]) => {
-    const gone = await deleteClips(unwanted.map(({ id }) => id))
+  const confirmDelete = async (unwanted: Visit[]) => {
+    const gone = await deleteClips(unwanted.flatMap(clipsOf).map(({ id }) => id))
     if (gone.size) {
       if (shown && gone.has(shown.id)) {
         const left = (from: Visit[]) => from.flatMap(clipsOf).find(({ id }) => !gone.has(id))
@@ -309,8 +308,9 @@ export function App() {
       selection.leaveOut(gone)
       bookmarks.reload()
     }
-    if (gone.size === unwanted.length) return
-    setDeleting(unwanted.filter(({ id }) => !gone.has(id)))
+    const left = visitsWithout(unwanted, gone)
+    if (!left.length) return
+    setDeleting(left)
     throw new Error('Some clips were not deleted')
   }
 
@@ -332,8 +332,9 @@ export function App() {
   const closePanel = useStableCallback(() => go(live ? 'live' : 'clips'))
   const settings = <SettingsPage server={server} playNext={playNext} onPlayNextChange={setPlayNext} onBack={isDesktop ? closePanel : undefined} panel={isDesktop} onClipsDeleted={() => void refresh()} />
   const back = isDesktop ? () => go('clips') : undefined
-  const selected = selection.picked && [...selection.picked.values()]
-  const selectionBar = selected && <SelectionBar count={countEntries(visits, selected)} onDelete={overview?.archiveConnected ? () => setDeleting(selected) : undefined} onCancel={selection.end} />
+  // One that went on in the meantime is meant as a whole.
+  const selected = selection.picked && [...selection.picked.values()].map((picked) => visits.find(({ id }) => id === picked.id) ?? picked)
+  const selectionBar = selected && <SelectionBar count={selected.length} onDelete={overview?.archiveConnected ? () => setDeleting(selected) : undefined} onCancel={selection.end} />
   // Keyed, so that it stays the same one when the clips have loaded: the tab bar would otherwise start over.
   const around = (
     <Fragment key="around">
@@ -347,8 +348,8 @@ export function App() {
       <CoverPanel open={panel} shown={alreadyShown} label="Settings" onClose={closePanel}>{settings}</CoverPanel>
       <UpdateNotice />
       <DeleteClipDialog
-        what={deleting && clock && whatToDelete(deleting, countEntries(visits, deleting), clock)}
-        bookmarked={deleting && deleting.length > 1 ? countEntries(visits, deleting.filter(({ id }) => bookmarks.bookmarked.has(id))) : 0}
+        what={deleting && clock && whatToDelete(deleting, clock)}
+        bookmarked={deleting?.filter(({ parts }) => parts.some(({ clip }) => bookmarks.bookmarked.has(clip.id))).length ?? 0}
         onClose={() => setDeleting(undefined)}
         onConfirm={() => confirmDelete(deleting!)}
       />
@@ -411,7 +412,7 @@ export function App() {
       onShowBookmarks={findBookmarks}
       onSelect={() => selection.start()}
       onAllSeen={unseen.size ? () => setUnseen(new Set()) : undefined}
-      onDelete={() => setDeleting(clipsOf(shownVisit))}
+      onDelete={() => setDeleting([shownVisit])}
       covered={covered || live || deleting !== undefined}
       archiveConnected={overview.archiveConnected}
       onOlder={older && (() => playVisit(older))}

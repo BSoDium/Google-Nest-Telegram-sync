@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, type MouseEvent } from 'react'
 import type { Clip, Overview } from './api.ts'
 import { ClipRow } from './ClipRow.tsx'
 import { ClipTile } from './ClipTile.tsx'
@@ -6,7 +6,6 @@ import { withEmptyDays } from './dayStats.ts'
 import { DayStrip } from './DayStrip.tsx'
 import { DayTimeline } from './DayTimeline.tsx'
 import { clipCount } from './format.ts'
-import { PartStrip } from './PartStrip.tsx'
 import { dayLabel, type Clock } from './time.ts'
 import type { Timeline } from './timeline.ts'
 import type { Visit } from './visits.ts'
@@ -27,10 +26,10 @@ interface Props {
   unseen: ReadonlySet<number>
   /** The clips with a bookmark. */
   bookmarked: ReadonlySet<number>
-  /** The selected clips, while clips are being selected. */
-  picked: ReadonlyMap<number, Clip> | undefined
-  onPress: (clips: Clip[], event: MouseEvent) => void
-  onHold: (clips: Clip[]) => void
+  /** The selected visits, while clips are being selected. */
+  picked: ReadonlyMap<number, Visit> | undefined
+  onPress: (visit: Visit, event: MouseEvent) => void
+  onHold: (visit: Visit) => void
   onOlder: () => Promise<unknown>
   onNewer: () => Promise<unknown>
   onNewest: () => void
@@ -54,12 +53,6 @@ export function ClipList({ timeline, visits, overview, clock, selected: chosen, 
     }
     return [...groups]
   }, [visits, clock])
-  const [opened, setOpened] = useState<ReadonlySet<number>>(new Set())
-  const toggle = useCallback(({ id }: Visit) => setOpened((ids) => {
-    const next = new Set(ids)
-    if (!next.delete(id)) next.add(id)
-    return next
-  }), [])
 
   // Observed again after each page: an end that stays in view would not report itself twice.
   useEffect(() => {
@@ -103,7 +96,6 @@ export function ClipList({ timeline, visits, overview, clock, selected: chosen, 
             <ul className={onPick ? 'clip-tiles px-2 pb-5' : undefined}>
               {dayVisits.map((visit) => {
                 const has = (ids: { has: (id: number) => boolean }) => visit.parts.some(({ clip }) => ids.has(clip.id))
-                const all = picked && visit.parts.every(({ clip }) => picked.has(clip.id))
                 return (
                   <Item
                     key={visit.id}
@@ -114,11 +106,9 @@ export function ClipList({ timeline, visits, overview, clock, selected: chosen, 
                     arrived={timeline.arrived !== undefined && visit.parts.every(({ clip }) => timeline.arrived!.has(clip.id))}
                     unseen={has(unseen)}
                     bookmarked={has(bookmarked)}
-                    picked={picked && (all || (has(picked) && 'mixed'))}
+                    picked={picked?.has(visit.id)}
                     onPress={onPress}
                     onHold={onHold}
-                    onOpen={toggle}
-                    strip={opened.has(visit.id) && visit.parts.length > 1 && <PartStrip visit={visit} clock={clock} playing={selected?.id} bookmarked={bookmarked} picked={picked} onPress={onPress} onHold={onHold} />}
                   />
                 )
               })}

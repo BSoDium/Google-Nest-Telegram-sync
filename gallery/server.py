@@ -331,6 +331,22 @@ async def video(request: web.Request) -> web.StreamResponse:
     return response
 
 
+async def visit_video(request: web.Request) -> web.StreamResponse:
+    """All clips of a visit as one video. Answers once that is made, which a HEAD request can wait for."""
+    library = request.app[LIBRARY]
+    clips = library.store.visit(int(request.match_info["id"]))
+    if not clips:
+        raise web.HTTPNotFound(text="no such clip")
+    try:
+        path = await library.joined(clips)
+    except ArchiveUnavailable:
+        raise web.HTTPConflict(text="Telegram is not connected")
+    except Exception as error:
+        logger.warning(f"Could not join the clips of the visit that starts with message {clips[0].message_id}: {error!r}")
+        raise web.HTTPFailedDependency(text="the clips could not be joined")
+    return web.FileResponse(path, headers={"Cache-Control": "no-store"})
+
+
 class _ViewerLeft(Exception):
     """The browser closed the connection before the end of its video."""
 
@@ -555,6 +571,7 @@ def create_app(library: Library, allowed_logins: list[str], web_dir: str, live: 
         web.delete(r"/api/clips/{id:\d{1,15}}/bookmarks/{position:\d{1,9}}", remove_bookmark),
         web.get(r"/api/clips/{id:\d{1,15}}/thumbnail", thumbnail),
         web.get(r"/api/clips/{id:\d{1,15}}/video", video),
+        web.get(r"/api/visits/{id:\d{1,15}}/video", visit_video),
     ])
     root = Path(web_dir)
     if (root / "index.html").exists():

@@ -157,10 +157,17 @@ class ClipStore:
         return self._db.execute("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM clips").fetchone()
 
     def ids_before(self, started_at: int) -> list[int]:
-        """Without the clips that have a bookmark."""
+        """Without the visits that have a bookmark."""
+        visits = self.visits()
+        kept = {visits.get(row[0]) for row in self._db.execute("SELECT DISTINCT message_id FROM bookmarks")}
         return [row[0] for row in self._db.execute(
-            "SELECT message_id FROM clips WHERE started_at < ? AND message_id NOT IN (SELECT message_id FROM bookmarks) "
-            "ORDER BY started_at", (started_at,))]
+            "SELECT message_id FROM clips WHERE started_at < ? ORDER BY started_at", (started_at,)) if visits[row[0]] not in kept]
+
+    def visit(self, message_id: int) -> list[Clip]:
+        """All clips of the visit that the clip is a part of, oldest first."""
+        visits = self.visits()
+        clips = (self.get(i) for i, visit in visits.items() if visit == visits.get(message_id))
+        return [clip for clip in clips if clip]
 
     def older_than(self, cursor: Optional[tuple[int, int]], limit: int) -> list[Clip]:
         """The clips just before `cursor`, or the latest ones without it. Newest first."""

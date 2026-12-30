@@ -1,7 +1,7 @@
 import { Bookmark, BookmarkCheck, CheckCheck, ChevronDown, ChevronUp, CircleCheck, Download, Ellipsis, Share2, Trash2 } from 'lucide-react'
 import { Menu } from '@ui-sdk/react/menu'
 import { useState, type ReactNode } from 'react'
-import { canShareVideos, shareVideo } from './shareVideo.ts'
+import { canShareVideos } from './shareVideo.ts'
 import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from '@/components/liquid-glass/glass-button-group'
 import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuSeparator, GlassDropdownMenuTrigger } from '@/components/liquid-glass/glass-dropdown-menu'
 import { useSolidGlass } from '@/lib/solidGlass'
@@ -12,13 +12,11 @@ export const SOLID_ITEM = 'press flex size-10 items-center justify-center rounde
 const SOLID_MENU = 'origin-top-right transition-[opacity,scale] duration-(--quick) ease-(--soft) data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 border border-black/10 bg-white text-foreground! shadow-lg dark:border-white/15 dark:bg-[#1c1c1e]'
 
 interface Props {
-  downloadUrl: string
-  fileName: string
+  onShare: () => void
+  onDownload: () => void
   /** The moment that is showing has a bookmark. */
   marked: boolean
   onMark: () => void
-  /** The video is only one of several that make up the clip. */
-  part: boolean
   onShowBookmarks: () => void
   onSelect: () => void
   /** Undefined while no clip is marked as new. */
@@ -31,7 +29,7 @@ interface Props {
 
 export const markLabel = (marked: boolean) => (marked ? 'Remove bookmark' : 'Bookmark this moment')
 
-export function ClipActions({ downloadUrl, fileName, marked, onMark, part, onShowBookmarks, onSelect, onAllSeen, onOlder, onNewer, onDelete }: Props) {
+export function ClipActions({ onShare, onDownload, marked, onMark, onShowBookmarks, onSelect, onAllSeen, onOlder, onNewer, onDelete }: Props) {
   const solid = useSolidGlass()
   // The menu lines up with all of the buttons, not only with the one that opens it.
   const [bar, setBar] = useState<HTMLDivElement | null>(null)
@@ -47,8 +45,8 @@ export function ClipActions({ downloadUrl, fileName, marked, onMark, part, onSho
     <GlassDropdownMenuItem key="select" onSelect={onSelect}><CircleCheck aria-hidden />Select clips</GlassDropdownMenuItem>,
     onAllSeen && <GlassDropdownMenuItem key="seen" onSelect={onAllSeen}><CheckCheck aria-hidden />Mark all as seen</GlassDropdownMenuItem>,
     <GlassDropdownMenuSeparator key="line" />,
-    canShareVideos && <GlassDropdownMenuItem key="share" onSelect={() => void shareVideo(downloadUrl, fileName)}><Share2 aria-hidden />{part ? 'Share this part' : 'Share'}</GlassDropdownMenuItem>,
-    <GlassDropdownMenuItem key="download" onSelect={() => download(downloadUrl, fileName)}><Download aria-hidden />{part ? 'Download this part' : 'Download'}</GlassDropdownMenuItem>,
+    canShareVideos && <GlassDropdownMenuItem key="share" onSelect={onShare}><Share2 aria-hidden />Share</GlassDropdownMenuItem>,
+    <GlassDropdownMenuItem key="download" onSelect={onDownload}><Download aria-hidden />Download</GlassDropdownMenuItem>,
     <GlassDropdownMenuItem key="delete" destructive disabled={!onDelete} onSelect={onDelete} className="data-disabled:opacity-40"><Trash2 aria-hidden />Delete clip</GlassDropdownMenuItem>,
   ]
 
@@ -80,9 +78,4 @@ export function ClipActions({ downloadUrl, fileName, marked, onMark, part, onSho
       <GlassDropdownMenuContent anchor={bar} align="end">{items}</GlassDropdownMenuContent>
     </GlassDropdownMenu>
   )
-}
-
-function download(url: string, fileName: string) {
-  const link = Object.assign(document.createElement('a'), { href: url, download: fileName })
-  link.click()
 }

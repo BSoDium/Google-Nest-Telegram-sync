@@ -176,6 +176,8 @@ export async function changeSettings(changes: SettingChanges, confirmedDeletes =
 }
 
 export const videoUrl = (clip: Clip) => `/api/clips/${clip.id}/video?v=${clip.version}`
+/** All clips of a visit as one video. */
+export const visitVideoUrl = (visit: number) => `/api/visits/${visit}/video`
 export const thumbnailUrl = (clip: Clip) => `/api/clips/${clip.id}/thumbnail?v=${clip.version}`
 
 export interface Camera {

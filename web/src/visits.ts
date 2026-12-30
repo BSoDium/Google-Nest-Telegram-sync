@@ -62,9 +62,10 @@ export function partAt({ parts, durationMs }: Visit, position: number): { part: 
   return { part, position: at - part.from }
 }
 
-/** How many entries `clips` are: a visit counts once if all of it is there, and otherwise by its clips. */
-export function countEntries(visits: Visit[], clips: Clip[]): number {
-  const ids = new Set(clips.map(({ id }) => id))
-  const whole = visits.filter(({ parts }) => parts.every(({ clip }) => ids.has(clip.id)))
-  return clips.length - whole.reduce((sum, { parts }) => sum + parts.length - 1, 0)
+/** Without the clips that were just deleted. A visit goes by the first clip that it still has. */
+export function visitsWithout(visits: Visit[], ids: ReadonlySet<number>): Visit[] {
+  return visits.flatMap((visit) => {
+    const left = clipsOf(visit).filter(({ id }) => !ids.has(id))
+    return left.length ? [toVisit(ids.has(visit.id) ? left.map((clip) => ({ ...clip, visit: left[0].id })) : left)] : []
+  })
 }

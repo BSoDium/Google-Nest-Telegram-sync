@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Clip } from './api.ts'
-import { clipsOf, countEntries, groupVisits, partAt } from './visits.ts'
+import { groupVisits, partAt, visitsWithout } from './visits.ts'
 
 const clip = (id: number, visit: number, seconds: number, length = 60): Clip => ({ id, visit, camera: 'Cam', startedAt: seconds * 1000, durationMs: length * 1000, size: 1, width: null, height: null, version: '1', cursor: '' })
 
@@ -24,10 +24,9 @@ test('a visit whose start is not loaded keeps its id', () => {
   expect(groupVisits([clip(3, 1, 130)])[0].id).toBe(1)
 })
 
-test('a visit counts once when all of it is picked', () => {
+test('a visit goes on without its first clip', () => {
   const visits = groupVisits([clip(3, 3, 500), clip(2, 1, 60), clip(1, 1, 0)])
-  const all = visits.flatMap(clipsOf)
-  expect(countEntries(visits, all)).toBe(2)
-  expect(countEntries(visits, all.filter(({ id }) => id !== 1))).toBe(2)
-  expect(countEntries(visits, all.filter(({ id }) => id !== 3))).toBe(1)
+  const left = (...ids: number[]) => visitsWithout(visits, new Set(ids)).map(({ id, parts }) => [id, parts.length])
+  expect(left(1)).toEqual([[3, 1], [2, 1]])
+  expect(left(2, 3)).toEqual([[1, 1]])
 })
