@@ -3,7 +3,6 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CrossFade } from '@/components/CrossFade'
 import { isDialogOpen } from '@/lib/dialogs'
-import { hapticTick } from '@/lib/haptics'
 import { reportConnectionTrouble } from '@/lib/serverReachability'
 import { useStableCallback } from '@/lib/useStableCallback'
 import { thumbnailUrl, videoUrl, type Clip } from './api.ts'
@@ -73,7 +72,6 @@ export function Player({ clip, clock, autoPlay, moment, bookmarks, onBookmark, o
   const marks = useMemo(() => bookmarks.map((position) => position / 1000), [bookmarks])
   const toggleMark = () => {
     if (!video.current) return
-    hapticTick()
     if (mark === undefined) onBookmark(Math.round(video.current.currentTime * 1000), true)
     else onBookmark(mark, false)
   }
