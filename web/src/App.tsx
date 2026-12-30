@@ -18,6 +18,7 @@ import { DesktopClips } from './DesktopClips.tsx'
 import { DeleteClipDialog } from './DeleteDialog.tsx'
 import { DaysPage } from './DaysPage.tsx'
 import { LivePage, LiveView } from './LivePage.tsx'
+import { keepLabel } from './format.ts'
 import { FADE_IN, FADE_OUT } from './motion.ts'
 import { Player } from './Player.tsx'
 import { usePlayNext } from './preferences.ts'
@@ -36,6 +37,7 @@ const DESKTOP_QUERY = '(min-width: 64rem)'
 const LEAVING_VEIL = 0.65
 /** Scrolled further than this, a new clip arrives out of sight. */
 const NEAR_TOP_PX = 80
+const MS_PER_DAY = 86_400_000
 
 /** Lifts off the clips when they are first there. */
 const LIFTING_VEIL = <motion.div aria-hidden data-glass-skip="" initial={{ opacity: 1 }} animate={{ opacity: 0, transition: FADE_IN, transitionEnd: { display: 'none' } }} className="pointer-events-none fixed inset-0 z-20 bg-background" />
@@ -214,14 +216,25 @@ export function App() {
   const nameBookmark = useStableCallback((clip: Clip, position: number, label: string) => changeBookmark(clip, position, true, label))
 
   const bookmark = (clip: Clip, position: number, on: boolean) => {
-    const label = bookmarks.labelOf(clip.id, position)
-    if (on && clock && !(isDesktop && showsBookmarks)) {
+    if (!on) return removeBookmark(clip, position)
+    if (clock && !(isDesktop && showsBookmarks)) {
       toast(`Bookmarked ${clock.timeWithSeconds(clip.startedAt + position)}`, { id: 'bookmark', action: { label: 'Show all', onAction: findBookmarks } })
-    } else if (!on && label) {
-      toast(`Removed “${label}”`, { id: 'bookmark', action: { label: 'Undo', onAction: () => changeBookmark(clip, position, true, label) } })
     }
-    changeBookmark(clip, position, on)
+    changeBookmark(clip, position, true)
   }
+
+  const removeBookmark = useStableCallback((clip: Clip, position: number) => {
+    const label = bookmarks.labelOf(clip.id, position)
+    // Only its bookmark still keeps a clip that is past the age limit.
+    const keepDays = server.settings?.keepDays
+    const expires = keepDays && bookmarks.of(clip.id).length === 1 && clip.startedAt < Date.now() - keepDays * MS_PER_DAY
+    toast(label ? `Removed “${label}”` : 'Removed the bookmark', {
+      id: 'bookmark',
+      description: expires ? `The clip is older than ${keepLabel(keepDays)}, so it will be deleted soon.` : undefined,
+      action: { label: 'Undo', onAction: () => changeBookmark(clip, position, true, label) },
+    })
+    changeBookmark(clip, position, false)
+  })
 
   const changeBookmark = (clip: Clip, position: number, on: boolean, label?: string) => {
     bookmarks.change(clip, position, on, label).catch((error: unknown) => {
@@ -266,7 +279,7 @@ export function App() {
         {section === 'live' ? (
           <LivePage onBack={back} />
         ) : section === 'days' ? (
-          <DaysPage days={overview?.days ?? []} cameras={overview?.cameras ?? []} today={clock?.dayOf(Date.now()) ?? ''} clock={clock} bookmarks={bookmarks.clips} onPlayMoment={playMoment} onNameMoment={nameBookmark} onPick={(day) => void pickDay(day)} onBack={back} />
+          <DaysPage days={overview?.days ?? []} cameras={overview?.cameras ?? []} today={clock?.dayOf(Date.now()) ?? ''} clock={clock} bookmarks={bookmarks.clips} onPlayMoment={playMoment} onNameMoment={nameBookmark} onRemoveMoment={removeBookmark} onPick={(day) => void pickDay(day)} onBack={back} />
         ) : settings}
       </CoverPage>
       <CoverPanel open={panel} shown={alreadyShown} label="Settings" onClose={closePanel}>{settings}</CoverPanel>
@@ -366,6 +379,7 @@ export function App() {
             bookmarks={bookmarks.clips}
             onPlayMoment={playMoment}
             onNameMoment={nameBookmark}
+            onRemoveMoment={removeBookmark}
             showsBookmarks={showsBookmarks}
             onShowBookmarks={setShowsBookmarks}
             onPick={pickClip}

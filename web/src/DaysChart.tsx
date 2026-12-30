@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { BookmarkedClip, CameraWatch, Day } from './api.ts'
-import { BookmarkCards, type NameMoment, type PlayMoment } from './BookmarkCards.tsx'
+import { BookmarkCards, NO_BOOKMARKS, type NameMoment, type PlayMoment, type RemoveMoment } from './BookmarkCards.tsx'
 import { nearestMinute } from './dayStats.ts'
 import { HourAxis, minuteAt, MINUTES_PER_DAY, share } from './DayTimeline.tsx'
 import { clipCount } from './format.ts'
@@ -26,12 +26,13 @@ interface PanelProps extends Props {
   bookmarks: BookmarkedClip[]
   onPlayMoment: PlayMoment
   onNameMoment: NameMoment
+  onRemoveMoment: RemoveMoment
   showsBookmarks: boolean
   onShowBookmarks: (show: boolean) => void
 }
 
 /** Ways to an older clip: by its day, or by a moment that was marked in it. */
-export function DaysChart({ clock, bookmarks, onPlayMoment, onNameMoment, showsBookmarks, onShowBookmarks, ...chart }: PanelProps) {
+export function DaysChart({ clock, bookmarks, onPlayMoment, onNameMoment, onRemoveMoment, showsBookmarks, onShowBookmarks, ...chart }: PanelProps) {
   const moments = bookmarks.reduce((count, clip) => count + clip.bookmarks.length, 0)
   const tab = (label: ReactNode, bookmarksTab: boolean) => (
     <button type="button" aria-pressed={showsBookmarks === bookmarksTab} onClick={() => onShowBookmarks(bookmarksTab)} className="font-semibold text-muted transition-colors duration-(--quick) hover:text-foreground aria-pressed:text-foreground">
@@ -46,10 +47,10 @@ export function DaysChart({ clock, bookmarks, onPlayMoment, onNameMoment, showsB
       </div>
       {!showsBookmarks ? <Chart {...chart} /> : moments ? (
         <div className="-m-1 min-h-0 flex-1 overflow-y-auto p-1 [scrollbar-width:none]">
-          <BookmarkCards clips={bookmarks} clock={clock} onPlay={onPlayMoment} onName={onNameMoment} className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3" />
+          <BookmarkCards clips={bookmarks} clock={clock} onPlay={onPlayMoment} onName={onNameMoment} onRemove={onRemoveMoment} className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3" />
         </div>
       ) : (
-        <p className="py-2 text-sm text-pretty text-muted">Nothing here yet. The bookmark button under the video, or the B key, marks the moment that is showing.</p>
+        <p className="py-2 text-sm text-pretty text-muted">{NO_BOOKMARKS} So does the B key.</p>
       )}
     </section>
   )
