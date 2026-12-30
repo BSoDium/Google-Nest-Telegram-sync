@@ -58,6 +58,19 @@ class NestDoorbellDevice(object):
     def switch(self, on: bool) -> None:
         self._connection.switch_camera(self._home_id, self._agent, self._device_id, on)
 
+    def open_stream(self, offer: str) -> tuple[str, str]:
+        """Google's answer to a WebRTC offer, and its name for the stream."""
+        return self._connection.open_stream(self._home_id, self._device_id, offer)
+
+    def extend_stream(self, stream: str) -> None:
+        self._connection.extend_stream(self._device_id, stream)
+
+    def end_stream(self, stream: str) -> None:
+        self._connection.end_stream(self._device_id, stream)
+
+    def set_talking(self, stream: str, on: bool) -> None:
+        self._connection.set_talking(self._home_id, stream, on)
+
     def get_events(self, end_time: datetime.datetime, duration_minutes: int):
         start_time = end_time - datetime.timedelta(minutes=duration_minutes)
         params = {

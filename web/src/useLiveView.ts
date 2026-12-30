@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
-import { extendLive, LiveError, startLive, stopLive, type LiveProblem } from './api.ts'
+import { extendLive, LiveError, startLive, stopLive, talkLive, type LiveProblem } from './api.ts'
 
 /** Google ends a live view after five minutes, unless it is extended before that. */
 const EXTEND_BEFORE_END_MS = 60_000
@@ -11,16 +11,20 @@ const WATCH_EVERY_MS = 1_000
 export type LiveState =
   /** With what stopped it, while that is being tried again. */
   | { phase: 'connecting'; problem?: LiveProblem }
-  | { phase: 'playing'; camera: string }
+  | { phase: 'playing'; camera: string; canTalk: boolean }
   | { phase: 'stopped'; problem: LiveProblem }
 
 interface Connection {
   close: () => void
+  /** Has the camera play `microphone`, or nothing any more. */
+  send: (microphone: MediaStreamTrack | null) => Promise<void>
 }
 
 /** Opens a live view in `video`. Calls `onEnd` at most once, and never after `close`. */
-function connect(video: HTMLVideoElement, onPlaying: (camera: string) => void, onEnd: (problem: LiveProblem, wasPlaying: boolean) => void): Connection {
+function connect(video: HTMLVideoElement, onPlaying: (camera: string, canTalk: boolean) => void, onEnd: (problem: LiveProblem, wasPlaying: boolean) => void): Connection {
   const peer = new RTCPeerConnection()
+  // Offered from the start, as sending later would need a new live view. Until then nothing is sent, and the microphone isn't touched.
+  const sound = peer.addTransceiver('audio', { direction: 'sendrecv' })
   const abort = new AbortController()
   const media = new MediaStream()
   let session: string | undefined
@@ -37,6 +41,18 @@ function connect(video: HTMLVideoElement, onPlaying: (camera: string) => void, o
     clearInterval(watching)
     peer.close()
     if (session) stopLive(session).catch((error: unknown) => console.info('The live view ends by itself in a few minutes', error))
+  }
+
+  /** One after the other, so that the last one asked for is the one that stays. */
+  let sending: Promise<unknown> = Promise.resolve()
+  const send = (microphone: MediaStreamTrack | null) => {
+    const sent = sending.catch(() => {}).then(async () => {
+      if (closed || !session) throw new Error('There is no live view to talk through')
+      await sound.sender.replaceTrack(microphone)
+      await talkLive(session, microphone !== null)
+    })
+    sending = sent
+    return sent
   }
 
   const end = (error: unknown) => {
@@ -60,7 +76,7 @@ function connect(video: HTMLVideoElement, onPlaying: (camera: string) => void, o
   }
 
   /** A camera that is switched off just stops sending, so the pictures are counted. */
-  const watch = (camera: string) => {
+  const watch = (camera: string, canTalk: boolean) => {
     let pictures = 0
     let lastPicture = Date.now()
     watching = window.setInterval(() => {
@@ -75,15 +91,14 @@ function connect(video: HTMLVideoElement, onPlaying: (camera: string) => void, o
     const onFirstPicture = () => {
       if (closed) return
       playing = true
-      onPlaying(camera)
+      onPlaying(camera, canTalk)
     }
     if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) onFirstPicture()
     else video.addEventListener('loadeddata', onFirstPicture, { once: true, signal: abort.signal })
   }
 
   const open = async () => {
-    // Google wants exactly these three, in this order.
-    peer.addTransceiver('audio', { direction: 'recvonly' })
+    // Google wants exactly the sound, the picture and this channel, in this order.
     peer.addTransceiver('video', { direction: 'recvonly' })
     peer.createDataChannel('data')
     peer.addEventListener('track', ({ track }) => media.addTrack(track))
@@ -93,15 +108,15 @@ function connect(video: HTMLVideoElement, onPlaying: (camera: string) => void, o
     const started = await startLive(offer.sdp!, abort.signal)
     session = started.session
     extendBefore(started.expiresAt)
-    // Google answers that it would also receive, which Firefox refuses since that was not offered.
-    await peer.setRemoteDescription({ type: 'answer', sdp: started.answer.replaceAll('a=sendrecv', 'a=sendonly') })
+    // Without talking, Google answers that it would also receive the picture, which Firefox refuses since that was not offered.
+    await peer.setRemoteDescription({ type: 'answer', sdp: started.canTalk ? started.answer : started.answer.replaceAll('a=sendrecv', 'a=sendonly') })
     video.srcObject = media
     video.play().catch((error: unknown) => !closed && console.warn('Did not start by itself', error))
-    watch(started.camera)
+    watch(started.camera, started.canTalk)
   }
 
   open().catch(end)
-  return { close }
+  return { close, send }
 }
 
 /** Keeps a live view running in `video` for as long as the app is on screen. */
@@ -121,7 +136,7 @@ export function useLiveView(video: RefObject<HTMLVideoElement | null>) {
     setState((last) => ({ phase: 'connecting', problem: last.phase === 'playing' ? undefined : last.problem }))
     connection.current = connect(
       video.current,
-      (camera) => setState({ phase: 'playing', camera }),
+      (camera, canTalk) => setState({ phase: 'playing', camera, canTalk }),
       // One that worked is tried again: only then does Google say whether the camera was switched off.
       (problem, wasPlaying) => (wasPlaying ? start() : setState({ phase: 'stopped', problem })),
     )
@@ -132,6 +147,11 @@ export function useLiveView(video: RefObject<HTMLVideoElement | null>) {
     stop()
     setState({ phase: 'stopped', problem: 'camera-unavailable' })
   }, [stop])
+
+  const send = useCallback(async (microphone: MediaStreamTrack | null) => {
+    if (!connection.current) throw new Error('There is no live view to talk through')
+    await connection.current.send(microphone)
+  }, [])
 
   useEffect(() => {
     // The camera may have been switched on in Google Home meanwhile.
@@ -146,5 +166,5 @@ export function useLiveView(video: RefObject<HTMLVideoElement | null>) {
     }
   }, [start, stop])
 
-  return { state, start, halt }
+  return { state, start, halt, send }
 }

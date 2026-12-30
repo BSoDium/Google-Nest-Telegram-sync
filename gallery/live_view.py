@@ -79,7 +79,7 @@ class LiveView:
     async def start(self, offer: str) -> dict:
         camera = await self.find_camera()
         results = await self._command(camera, "GenerateWebRtcStream", {"offerSdp": offer})
-        return {"camera": camera.name, "answer": results["answerSdp"], "session": results["mediaSessionId"], "expiresAt": results["expiresAt"]}
+        return {"camera": camera.name, "answer": results["answerSdp"], "session": results["mediaSessionId"], "expiresAt": results["expiresAt"], "canTalk": False}
 
     async def extend(self, session: str) -> dict:
         results = await self._command(await self.find_camera(), "ExtendWebRtcStream", {"mediaSessionId": session})
@@ -87,6 +87,9 @@ class LiveView:
 
     async def stop(self, session: str) -> dict:
         return await self._command(await self.find_camera(), "StopWebRtcStream", {"mediaSessionId": session})
+
+    async def talk(self, session: str, on: bool) -> dict:
+        raise LiveViewFailed("The official live view can't talk")
 
     async def find_camera(self) -> Camera:
         """The first camera that can be watched in a browser."""

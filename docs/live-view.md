@@ -1,6 +1,10 @@
 # Set up live view
 
-Live view uses Google's [Device Access](https://developers.google.com/nest/device-access) program. The video goes straight from Google to your browser. Allow about 15 minutes.
+With one camera, live view needs no setup: Clips opens it the way the Google Home app does, and you can talk through the camera. That isn't documented by Google and may change without notice.
+
+The steps below add Google's official live view. It is needed with several cameras, and with one it takes over if the other way fails. It can't talk.
+
+It uses Google's [Device Access](https://developers.google.com/nest/device-access) program. The video goes straight from Google to your browser. Allow about 15 minutes.
 
 You need a personal Google account (not Google Workspace), the web app already working, and US$5 for Google's one-time fee.
 
@@ -28,6 +32,6 @@ Keep what is already set up, and say yes to live view. It asks for the IDs above
 ## Good to know
 
 - With several cameras, the first one that supports live view in a browser is shown.
-- With one camera, live view can also switch it on and off, after asking. Everyone in `ALLOWED_TAILSCALE_LOGIN` can do that. Google has no official way to, so Clips asks the service behind the Google Home app, which may change without notice.
+- With one camera, live view can also talk through it, and switch it on and off after asking. Everyone in `ALLOWED_TAILSCALE_LOGIN` can do that. Google has no official way to, so Clips asks the service behind the Google Home app, which may change without notice.
 - If presence sensing is on in Google Home, it can switch the camera back when you leave or come home.
 - To remove the access, use [Google's connections page](https://myaccount.google.com/connections).
