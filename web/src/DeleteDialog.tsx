@@ -2,7 +2,7 @@ import { Trash2 } from 'lucide-react'
 import { useRef, type ReactNode } from 'react'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogIcon, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassSlideToConfirm } from '@/components/liquid-glass/glass-slide-to-confirm'
-import { OVERLAY_TINT, SOLID_PANEL_GLASS, STACKED_TINT } from '@/lib/glassLook'
+import { OVERLAY_TINT, SOLID_PANEL_GLASS } from '@/lib/glassLook'
 import { useSolidGlass } from '@/lib/solidGlass'
 import { clipCount, keepLabel } from './format.ts'
 
@@ -20,15 +20,13 @@ interface QuestionProps {
   description: ReactNode
   /** What the button says that changes nothing. */
   keep: string
-  /** It lies over the window of the settings. */
-  stacked?: boolean
   onClose: () => void
   /** Rejects when it didn't happen: the slider then returns to its start. */
   onConfirm: () => Promise<void>
 }
 
 /** Asks before anything is deleted for good. The answer is a slide, which a stray tap can't give. */
-function DeleteQuestion({ open, title, description, keep, stacked = false, onClose, onConfirm }: QuestionProps) {
+function DeleteQuestion({ open, title, description, keep, onClose, onConfirm }: QuestionProps) {
   const solid = useSolidGlass()
   const confirm = async () => {
     await onConfirm()
@@ -36,7 +34,7 @@ function DeleteQuestion({ open, title, description, keep, stacked = false, onClo
   }
   return (
     <GlassDialog alert open={open} onOpenChange={(next) => !next && onClose()}>
-      <GlassDialogContent {...(solid ? SOLID_PANEL_GLASS : { tint: stacked ? STACKED_TINT : OVERLAY_TINT })}>
+      <GlassDialogContent {...(solid ? SOLID_PANEL_GLASS : { tint: OVERLAY_TINT })}>
         <GlassDialogIcon className="text-destructive"><Trash2 /></GlassDialogIcon>
         <GlassDialogTitle>{title}</GlassDialogTitle>
         <GlassDialogDescription>{description}</GlassDialogDescription>
@@ -107,7 +105,6 @@ export function DeleteDialog({ deletion, onClose, onConfirm }: Props) {
       title={`Delete ${clipCount(deletes)}?`}
       description={<>{one ? 'It is' : 'They are'} older than {keepLabel(keepDays)}. {one ? 'It' : 'They'} will be deleted from Telegram too, and can't be brought back.</>}
       keep={`Keep ${one ? 'it' : 'them'}`}
-      stacked
       onClose={onClose}
       onConfirm={() => onConfirm(last.current)}
     />

@@ -45,5 +45,3 @@ export const SOLID_PANEL_GLASS: typeof PANEL_GLASS = {
 
 // The kit's own tint lets text beneath a toast or a dialog run into the text on it.
 export const OVERLAY_TINT = 0.78;
-// Over a window of glass, a dialog pictures the page beneath both. That belongs to neither, so only a hint of it is left.
-export const STACKED_TINT = 0.94;
