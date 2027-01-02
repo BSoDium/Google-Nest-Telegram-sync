@@ -291,59 +291,6 @@
   }
 }
 
-/* As large as the words and buttons below it leave room for, down to the size of an icon in a phone's small picture. */
-.notice-room {
-  container-type: size;
-}
-
-.camera-scene {
-  width: auto;
-  height: clamp(2.25rem, 100cqh - 7rem, 12rem);
-}
-
-/* Turned about where its neck holds it. */
-.camera-head {
-  transform-origin: 100px 118px;
-  transition: transform 700ms var(--soft);
-}
-
-.camera-eye > *,
-.camera-light {
-  fill: none;
-  transition:
-    opacity var(--calm) var(--soft),
-    fill var(--calm);
-}
-
-.camera-light {
-  fill: #4a4a50;
-}
-
-.camera-scene:is([data-mood='off'], [data-mood='offline']) {
-  .camera-head {
-    transform: translateY(5px) rotate(-7deg);
-  }
-  .camera-open {
-    opacity: 0;
-  }
-}
-
-.camera-scene[data-mood='offline'] .camera-light {
-  fill: #ff9f43;
-}
-
-.camera-scene[data-mood='waking'] {
-  .camera-shut {
-    opacity: 0;
-  }
-  .camera-open {
-    animation: live-lens 1.1s ease-in-out infinite alternate;
-  }
-  .camera-light {
-    fill: #3ddc84;
-  }
-}
-
 /* The clip and live view lie in the same place, and fade into each other. */
 .feed {
   grid-area: 1 / 1;
