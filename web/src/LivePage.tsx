@@ -1,4 +1,4 @@
-import { KeyRound, Maximize, Mic, TriangleAlert, Unplug, Volume2, VolumeX } from 'lucide-react'
+import { KeyRound, Maximize, Mic, TriangleAlert, Unplug, Volume2, VolumeX, WifiOff } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CrossFade } from '@/components/CrossFade'
@@ -8,7 +8,6 @@ import { cn } from '@/lib/utils'
 import type { Camera, LiveProblem } from './api.ts'
 import { CameraDialog } from './CameraDialog.tsx'
 import { CameraIcon } from './CameraIcon.tsx'
-import { CameraScene, type CameraMood } from './CameraScene.tsx'
 import { FactList } from './ClipFacts.tsx'
 import { FADE_IN, FADE_OUT } from './motion.ts'
 import { SOLID_BAR, SOLID_ITEM } from './Player.tsx'
@@ -19,22 +18,21 @@ import { useLiveView } from './useLiveView.ts'
 import { useTalk } from './useTalk.ts'
 
 interface Notice {
-  /** A drawing of the camera, where it is about the camera itself. */
-  icon: ReactNode | { mood: CameraMood }
+  icon: ReactNode
   title: string
   description: string
 }
 
 const PROBLEMS: Record<LiveProblem, Notice> = {
-  'camera-unavailable': { icon: { mood: 'off' }, title: 'The camera is off or offline', description: 'Turn it on in Google Home to watch live.' },
+  'camera-unavailable': { icon: <CameraIcon off />, title: 'The camera is off or offline', description: 'Turn it on in Google Home to watch live.' },
   'access-expired': { icon: <KeyRound />, title: 'Google needs you to sign in again', description: 'Give Clips access to the camera again, then put the new token on the server.' },
   'not-set-up': { icon: <Unplug />, title: 'Live view is not set up', description: 'The README says which Google credentials the server needs.' },
   failed: { icon: <TriangleAlert />, title: 'The live view did not start', description: 'Something went wrong on the way to the camera.' },
 }
 
-const CAMERA_OFF: Notice = { icon: { mood: 'off' }, title: 'The camera is off', description: 'Nothing is recorded until it is turned on.' }
-const CAMERA_WAKING: Notice = { icon: { mood: 'waking' }, title: 'The camera is not ready yet', description: 'Google says that it is on. Try again in a moment.' }
-const CAMERA_OFFLINE: Notice = { icon: { mood: 'offline' }, title: 'The camera is offline', description: 'Check that it has power and Wi-Fi.' }
+const CAMERA_OFF: Notice = { icon: <CameraIcon off />, title: 'The camera is off', description: 'Nothing is recorded until it is turned on.' }
+const CAMERA_WAKING: Notice = { icon: <CameraIcon off />, title: 'The camera is not ready yet', description: 'Google says that it is on. Try again in a moment.' }
+const CAMERA_OFFLINE: Notice = { icon: <WifiOff />, title: 'The camera is offline', description: 'Check that it has power and Wi-Fi.' }
 
 /** Google's live view doesn't tell off from offline, but the camera's state does. */
 function noticeFor(problem: LiveProblem, camera: Camera): Notice {
@@ -94,7 +92,7 @@ export function LiveView({ facts, onAirChange }: LiveViewProps) {
         <video ref={video} muted={muted} playsInline onResize={({ currentTarget: { videoWidth, videoHeight } }) => setResolution(videoWidth ? `${videoWidth} × ${videoHeight}` : undefined)} aria-label="Live view" data-playing={playing || undefined} className="size-full bg-black opacity-0 transition-opacity duration-(--calm) data-playing:opacity-100" />
         <AnimatePresence initial={false}>
           {!playing && (
-            <motion.div key={notice?.title ?? 'connecting'} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: FADE_IN }} exit={{ opacity: 0, transition: FADE_OUT }} className="notice-room absolute inset-0 flex flex-col items-center justify-center p-4 text-center text-balance">
+            <motion.div key={notice?.title ?? 'connecting'} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: FADE_IN }} exit={{ opacity: 0, transition: FADE_OUT }} className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center text-balance">
               {notice ? (
                 <LiveNotice {...notice} retrying={state.phase === 'connecting'} onRetry={start} turningOn={turning === true} onTurnOn={notice === CAMERA_OFF ? () => setAsking(true) : undefined} />
               ) : (
@@ -137,8 +135,6 @@ function Connecting() {
   )
 }
 
-const isScene = (icon: Notice['icon']): icon is { mood: CameraMood } => typeof icon === 'object' && icon !== null && 'mood' in icon
-
 const NOTICE_BUTTON = 'press h-9 min-w-28 rounded-full px-4 text-sm font-semibold disabled:opacity-70'
 
 interface LiveNoticeProps extends Notice {
@@ -153,7 +149,7 @@ function LiveNotice({ icon, title, description, retrying, onRetry, turningOn, on
   return (
     <>
       <div role="alert" className="flex max-w-sm flex-col items-center">
-        {isScene(icon) ? <CameraScene mood={turningOn ? 'waking' : icon.mood} className="mb-2" /> : <span aria-hidden className="mb-2 text-white/60 [&_svg]:size-7">{icon}</span>}
+        <span aria-hidden className="mb-2 text-white/60 [&_svg]:size-7 lg:mb-3 lg:[&_svg]:size-11">{icon}</span>
         <p className="font-semibold">{title}</p>
         <p className="mt-0.5 text-sm text-white/70">{description}</p>
       </div>
