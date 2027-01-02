@@ -301,15 +301,14 @@
   height: clamp(2.25rem, 100cqh - 7rem, 12rem);
 }
 
-/* Turned about where its neck holds it. */
-.camera-head {
-  transform-origin: 100px 118px;
+/* Only its face shows which way a ball is turned. */
+.camera-face {
+  transform-origin: 111px 66px;
   transition: transform 700ms var(--soft);
 }
 
-.camera-eye > *,
+.camera-open,
 .camera-light {
-  fill: none;
   transition:
     opacity var(--calm) var(--soft),
     fill var(--calm);
@@ -320,8 +319,9 @@
 }
 
 .camera-scene:is([data-mood='off'], [data-mood='offline']) {
-  .camera-head {
-    transform: translateY(5px) rotate(-7deg);
+  /* How a disc that is turned 25 degrees to the side looks when it is also turned 22 degrees down. */
+  .camera-face {
+    transform: matrix(1, -0.175, 0, 0.927, 0, 8.8);
   }
   .camera-open {
     opacity: 0;
@@ -333,9 +333,6 @@
 }
 
 .camera-scene[data-mood='waking'] {
-  .camera-shut {
-    opacity: 0;
-  }
   .camera-open {
     animation: live-lens 1.1s ease-in-out infinite alternate;
   }
